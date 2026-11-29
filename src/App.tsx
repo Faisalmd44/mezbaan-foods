@@ -1,3 +1,4 @@
+import { syncBillToGoogleSheet } from './utils/googleSheetSync';
 import { useState, useEffect } from 'react';
 import {
   AppScreen,
@@ -198,6 +199,7 @@ export function App() {
 
     // Refresh bills list from storage
     setBills(getBills());
+    syncBillToGoogleSheet(receipt);
     return receipt;
   };
 
