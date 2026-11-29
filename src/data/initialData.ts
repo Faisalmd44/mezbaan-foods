@@ -370,5 +370,4 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
 export const INITIAL_STAFF: Staff[] = [
   { id: 1, name: 'Admin', pin: '1234', role: 'ADMIN', isActive: true },
   { id: 2, name: 'Cashier 1', pin: '0000', role: 'CASHIER', isActive: true },
-  { id: 3, name: 'Cashier 2', pin: '1111', role: 'CASHIER', isActive: true },
 ];

@@ -70,6 +70,26 @@ export function App() {
     saveCurrentStaffId(staff.id);
   };
 
+  useEffect(() => {
+    const hasCashier2 = staffList.some((s) => s.name.trim().toLowerCase() === 'cashier 2');
+    if (hasCashier2) {
+      const cleaned = staffList.filter((s) => s.name.trim().toLowerCase() !== 'cashier 2');
+      setStaffList(cleaned);
+      saveStaffList(cleaned);
+    }
+  }, []);
+
+  const handleDeleteStaff = (staffId: number) => {
+    if (staffList.length <= 1) return;
+    const updated = staffList.filter((s) => s.id !== staffId);
+    setStaffList(updated);
+    saveStaffList(updated);
+    if (currentStaff.id === staffId && updated[0]) {
+      setCurrentStaffId(updated[0].id);
+      saveCurrentStaffId(updated[0].id);
+    }
+  };
+
   const handleAddStaff = (name: string, pin: string, role: StaffRole) => {
     const newStaff: Staff = {
       id: Date.now(),
@@ -219,6 +239,7 @@ export function App() {
           <PosScreen
             categories={categories}
             menuItems={menuItems}
+            staffList={staffList}
             currentStaff={currentStaff}
             onOrderPlaced={(receipt) => setLastReceipt(receipt)}
             createOrderTransaction={handleCreateOrder}
@@ -249,6 +270,7 @@ export function App() {
             currentStaff={currentStaff}
             onSwitchStaff={handleSwitchStaff}
             onAddStaff={handleAddStaff}
+            onDeleteStaff={handleDeleteStaff}
           />
         )}
 

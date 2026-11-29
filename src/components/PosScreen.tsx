@@ -1,3 +1,4 @@
+import { addStaffKhataEntry } from '../utils/staffKhata';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Category, MenuItem, CartLine, PaymentMode, ViewMode, Staff, ReceiptData } from '../types';
 import { formatPrice } from '../utils/format';
@@ -19,6 +20,7 @@ import {
 interface PosScreenProps {
   categories: Category[];
   menuItems: MenuItem[];
+  staffList: Staff[];
   currentStaff: Staff;
   onOrderPlaced: (receipt: ReceiptData) => void;
   createOrderTransaction: (
@@ -39,6 +41,7 @@ interface PosScreenProps {
 export const PosScreen: React.FC<PosScreenProps> = ({
   categories,
   menuItems,
+  staffList,
   currentStaff,
   onOrderPlaced,
   createOrderTransaction
@@ -52,6 +55,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   const [customerName, setCustomerName] = useState<string>("");
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
+  const [khataStaffId, setKhataStaffId] = useState<number>(() => staffList[0]?.id || 1);
+  const [khataToast, setKhataToast] = useState<string | null>(null);
   const [cashReceivedText, setCashReceivedText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -208,6 +213,17 @@ export const PosScreen: React.FC<PosScreenProps> = ({
 
   const handlePlaceOrder = () => {
     if (!canPlaceOrder || isProcessing) return;
+    if (paymentMode === 'STAFF_KHATA') {
+      const targetStaff = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
+      if (!targetStaff) return;
+      const itemsSummary = cartLines.map((l) => `${l.name} x${l.quantity}`).join(', ');
+      addStaffKhataEntry(targetStaff.id, targetStaff.name, 'FOOD', total, itemsSummary);
+      handleClearCart();
+      setIsCheckoutOpen(false);
+      setKhataToast(`₹${formatPrice(total)} food added to ${targetStaff.name}'s Khata!`);
+      setTimeout(() => setKhataToast(null), 3500);
+      return;
+    }
     setIsProcessing(true);
     try {
       const receipt = createOrderTransaction(
@@ -235,6 +251,12 @@ export const PosScreen: React.FC<PosScreenProps> = ({
     <div className="flex-1 flex flex-col lg:flex-row h-[calc(100vh-115px)] lg:h-[calc(100vh-56px)] overflow-hidden">
       {/* LEFT SECTION: MENU & ITEMS (65% width on desktop) */}
       <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#F8F9FA]">
+        {khataToast && (
+          <div className="mx-3 mt-3 p-3 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-md flex items-center justify-between">
+            <span>✅ {khataToast}</span>
+            <button type="button" onClick={() => setKhataToast(null)} className="text-white/80 hover:text-white ml-2">✕</button>
+          </div>
+        )}
         {/* Search and View Mode Toggle */}
         <div className="p-3 sm:p-4 bg-white border-b border-[#E2E4E8] flex items-center gap-3">
           <div className="relative flex-1">
@@ -808,8 +830,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 <label className="block text-xs font-bold text-[#1E1E24] uppercase tracking-wider mb-2">
                   Payment Mode
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['CASH', 'UPI', 'OTHER'] as PaymentMode[]).map((mode) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['CASH', 'UPI', 'OTHER', 'STAFF_KHATA'] as PaymentMode[]).map((mode) => (
                     <button
                       key={mode}
                       type="button"
@@ -823,11 +845,34 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                           : 'bg-[#F8F9FA] text-[#6B6B75] border border-[#E2E4E8] hover:border-neutral-400'
                       }`}
                     >
-                      {mode}
+                      {mode === 'STAFF_KHATA' ? 'STAFF KHATA' : mode}
                     </button>
                   ))}
                 </div>
               </div>
+
+              {/* Staff Khata Selector */}
+              {paymentMode === 'STAFF_KHATA' && (
+                <div className="space-y-2 bg-orange-50/80 p-3.5 rounded-xl border border-orange-200">
+                  <label className="block text-xs font-bold text-[#1E1E24]">
+                    Select Staff / Worker (Food Khata)
+                  </label>
+                  <select
+                    value={khataStaffId}
+                    onChange={(e) => setKhataStaffId(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 bg-white border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                  >
+                    {staffList.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name} ({st.role})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-[#6B6B75]">
+                    This amount (₹{formatPrice(total)}) will be added to their monthly Staff Food Khata instead of customer sales.
+                  </p>
+                </div>
+              )}
 
               {/* Cash Calculator */}
               {paymentMode === 'CASH' && (

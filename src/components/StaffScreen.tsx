@@ -1,6 +1,15 @@
 import React, { useState, useMemo } from 'react';
 import { Staff, StaffRole } from '../types';
 import {
+  loadStaffKhata,
+  addStaffKhataEntry,
+  deleteStaffKhataEntry,
+  clearStaffMonthKhata,
+  getTodayDateStr,
+  StaffKhataEntry
+} from '../utils/staffKhata';
+import { formatPrice } from '../utils/format';
+import {
   Users,
   UserCheck,
   Plus,
@@ -12,7 +21,10 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  XCircle
+  XCircle,
+  Trash2,
+  Wallet,
+  Utensils
 } from 'lucide-react';
 
 interface StaffScreenProps {
@@ -20,11 +32,10 @@ interface StaffScreenProps {
   currentStaff: Staff;
   onSwitchStaff: (staff: Staff) => void;
   onAddStaff: (name: string, pin: string, role: StaffRole) => void;
+  onDeleteStaff?: (staffId: number) => void;
 }
 
 export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT';
-
-// Record structure: { "2026-11-30": { 1: "PRESENT", 4: "HALF_DAY" } }
 type AttendanceMap = Record<string, Record<number, AttendanceStatus>>;
 
 const ATTENDANCE_STORAGE_KEY = 'mezbaan_staff_attendance';
@@ -54,29 +65,34 @@ export const getRoleLabel = (role: StaffRole): string => {
   return ROLE_OPTIONS.find((r) => r.value === role)?.label || role;
 };
 
-function getTodayDateString(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
 export const StaffScreen: React.FC<StaffScreenProps> = ({
   staffList,
   currentStaff,
   onSwitchStaff,
-  onAddStaff
+  onAddStaff,
+  onDeleteStaff
 }) => {
-  const [activeTab, setActiveTab] = useState<'ACCOUNTS' | 'ATTENDANCE'>('ACCOUNTS');
+  const [activeTab, setActiveTab] = useState<'ACCOUNTS' | 'ATTENDANCE' | 'KHATA'>('ACCOUNTS');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [role, setRole] = useState<StaffRole>('CASHIER');
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateString());
+  // Attendance state
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayDateStr());
   const [attendance, setAttendance] = useState<AttendanceMap>(() => loadAttendance());
+
+  // Khata & Cash Advance state
+  const [khataEntries, setKhataEntries] = useState<StaffKhataEntry[]>(() => loadStaffKhata());
+  const [khataMonth, setKhataMonth] = useState<string>(() => getTodayDateStr().slice(0, 7));
+  const [showKhataModal, setShowKhataModal] = useState(false);
+  const [khataType, setKhataType] = useState<'ADVANCE' | 'FOOD'>('ADVANCE');
+  const [khataStaffId, setKhataStaffId] = useState<number>(() => staffList[0]?.id || 1);
+  const [khataAmount, setKhataAmount] = useState<string>('');
+  const [khataNote, setKhataNote] = useState<string>('');
+  const [khataDate, setKhataDate] = useState<string>(() => getTodayDateStr());
+  const [expandedStaffId, setExpandedStaffId] = useState<number | null>(null);
 
   const handleSaveStaff = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +108,21 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     setPin('');
     setRole('CASHIER');
     setError(null);
+  };
+
+  const handleAddKhataSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(khataAmount);
+    if (isNaN(amt) || amt <= 0) return;
+    const st = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
+    if (!st) return;
+
+    const desc = khataNote.trim() || (khataType === 'ADVANCE' ? 'Cash Advance' : 'Staff Food');
+    addStaffKhataEntry(st.id, st.name, khataType, amt, desc, khataDate);
+    setKhataEntries(loadStaffKhata());
+    setShowKhataModal(false);
+    setKhataAmount('');
+    setKhataNote('');
   };
 
   const handleMarkAttendance = (staffId: number, status: AttendanceStatus) => {
@@ -126,7 +157,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     });
   };
 
-  const selectedMonthPrefix = selectedDate.slice(0, 7); // "YYYY-MM"
+  const selectedMonthPrefix = selectedDate.slice(0, 7);
 
   const monthlyStats = useMemo(() => {
     const stats: Record<number, { present: number; halfDay: number; absent: number }> = {};
@@ -146,6 +177,24 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     return stats;
   }, [attendance, staffList, selectedMonthPrefix]);
 
+  const monthKhataSummary = useMemo(() => {
+    const byStaff: Record<number, { foodTotal: number; advanceTotal: number; grandTotal: number; entries: StaffKhataEntry[] }> = {};
+    for (const s of staffList) {
+      byStaff[s.id] = { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
+    }
+    for (const entry of khataEntries) {
+      if (!entry.dateStr.startsWith(khataMonth)) continue;
+      if (!byStaff[entry.staffId]) {
+        byStaff[entry.staffId] = { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
+      }
+      byStaff[entry.staffId].entries.push(entry);
+      if (entry.type === 'FOOD') byStaff[entry.staffId].foodTotal += entry.amount;
+      else byStaff[entry.staffId].advanceTotal += entry.amount;
+      byStaff[entry.staffId].grandTotal += entry.amount;
+    }
+    return byStaff;
+  }, [khataEntries, staffList, khataMonth]);
+
   const dayRecord = attendance[selectedDate] || {};
   const presentCount = Object.values(dayRecord).filter((v) => v === 'PRESENT').length;
   const halfDayCount = Object.values(dayRecord).filter((v) => v === 'HALF_DAY').length;
@@ -156,7 +205,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h2 className="text-xl font-bold text-[#1E1E24]">Staff & Attendance</h2>
+          <h2 className="text-xl font-bold text-[#1E1E24]">Staff & Khata</h2>
           <p className="text-xs text-[#FF6B35] font-semibold mt-0.5">
             Active: {currentStaff.name} ({getRoleLabel(currentStaff.role)})
           </p>
@@ -172,30 +221,47 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="grid grid-cols-2 gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mb-4">
+      <div className="grid grid-cols-3 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mb-4">
         <button
           type="button"
           onClick={() => setActiveTab('ACCOUNTS')}
-          className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
             activeTab === 'ACCOUNTS'
               ? 'bg-[#1E1E24] text-white shadow-2xs'
               : 'text-[#6B6B75] hover:text-[#1E1E24]'
           }`}
         >
-          <Users className="w-3.5 h-3.5" />
-          <span>Staff Accounts ({staffList.length})</span>
+          <Users className="w-3.5 h-3.5 shrink-0" />
+          <span>Accounts ({staffList.length})</span>
         </button>
+
         <button
           type="button"
           onClick={() => setActiveTab('ATTENDANCE')}
-          className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
             activeTab === 'ATTENDANCE'
               ? 'bg-[#1E1E24] text-white shadow-2xs'
               : 'text-[#6B6B75] hover:text-[#1E1E24]'
           }`}
         >
-          <Calendar className="w-3.5 h-3.5" />
-          <span>Date-Wise Attendance</span>
+          <Calendar className="w-3.5 h-3.5 shrink-0" />
+          <span>Attendance</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setKhataEntries(loadStaffKhata());
+            setActiveTab('KHATA');
+          }}
+          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+            activeTab === 'KHATA'
+              ? 'bg-[#1E1E24] text-white shadow-2xs'
+              : 'text-[#6B6B75] hover:text-[#1E1E24]'
+          }`}
+        >
+          <Wallet className="w-3.5 h-3.5 shrink-0" />
+          <span>Food & Advance</span>
         </button>
       </div>
 
@@ -251,24 +317,43 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                   </div>
                 </div>
 
-                {isCurrent ? (
-                  <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B35]/20 text-[#FF6B35] text-xs font-bold shrink-0">
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>Active</span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="text-xs font-semibold text-[#6B6B75] bg-[#F8F9FA] border border-[#E2E4E8] px-3 py-1.5 rounded-lg hover:text-[#1E1E24] shrink-0"
-                  >
-                    Switch
-                  </button>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {isCurrent ? (
+                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B35]/20 text-[#FF6B35] text-xs font-bold">
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>Active</span>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-[#6B6B75] bg-[#F8F9FA] border border-[#E2E4E8] px-3 py-1.5 rounded-lg hover:text-[#1E1E24]"
+                      >
+                        Switch
+                      </button>
+                      {onDeleteStaff && s.role !== 'ADMIN' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (window.confirm(`Remove ${s.name} from staff list?`)) {
+                              onDeleteStaff(s.id);
+                            }
+                          }}
+                          title="Delete Staff"
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
-      ) : (
+      ) : activeTab === 'ATTENDANCE' ? (
         <div className="space-y-4">
           {/* Date Selector & Quick Summary Card */}
           <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs">
@@ -310,7 +395,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             </div>
           </div>
 
-          {/* Staff Attendance List for Selected Date */}
+          {/* Staff Attendance List */}
           <div className="space-y-2.5">
             {staffList.map((s) => {
               const status = dayRecord[s.id];
@@ -379,6 +464,277 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                 </div>
               );
             })}
+          </div>
+        </div>
+      ) : (
+        /* KHATA & CASH ADVANCE TAB */
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6B6B75] mb-1">
+                Select Month
+              </label>
+              <input
+                type="month"
+                value={khataMonth}
+                onChange={(e) => e.target.value && setKhataMonth(e.target.value)}
+                className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setKhataType('ADVANCE');
+                  setKhataStaffId(staffList[0]?.id || 1);
+                  setKhataDate(getTodayDateStr());
+                  setShowKhataModal(true);
+                }}
+                className="py-2 px-3 bg-[#1E1E24] hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1"
+              >
+                <Wallet className="w-3.5 h-3.5 text-[#FF6B35]" />
+                <span>+ Cash Advance</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setKhataType('FOOD');
+                  setKhataStaffId(staffList[0]?.id || 1);
+                  setKhataDate(getTodayDateStr());
+                  setShowKhataModal(true);
+                }}
+                className="py-2 px-3 bg-[#FF6B35] hover:bg-[#e85a26] text-white rounded-xl text-xs font-bold flex items-center gap-1"
+              >
+                <Utensils className="w-3.5 h-3.5" />
+                <span>+ Food Entry</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {staffList.map((s) => {
+              const summary = monthKhataSummary[s.id] || { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
+              const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
+              const isExpanded = expandedStaffId === s.id;
+
+              return (
+                <div key={s.id} className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-2xs">
+                  <div
+                    onClick={() => setExpandedStaffId(isExpanded ? null : s.id)}
+                    className="flex items-center justify-between cursor-pointer"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-bold text-sm text-[#1E1E24]">{s.name}</h4>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.badgeClass}`}>
+                          {roleMeta.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6B6B75] mt-1">
+                        Food: <strong className="text-orange-700">₹{formatPrice(summary.foodTotal)}</strong> • Advance: <strong className="text-blue-700">₹{formatPrice(summary.advanceTotal)}</strong>
+                      </p>
+                    </div>
+
+                    <div className="text-right">
+                      <span className="text-[10px] text-[#6B6B75] block">Total Hisab</span>
+                      <span className="text-base font-extrabold text-[#1E1E24]">
+                        ₹{formatPrice(summary.grandTotal)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Quick action buttons per staff */}
+                  <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-[#E2E4E8]/70">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKhataStaffId(s.id);
+                        setKhataType('ADVANCE');
+                        setKhataDate(getTodayDateStr());
+                        setShowKhataModal(true);
+                      }}
+                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                    >
+                      + Advance
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKhataStaffId(s.id);
+                        setKhataType('FOOD');
+                        setKhataDate(getTodayDateStr());
+                        setShowKhataModal(true);
+                      }}
+                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
+                    >
+                      + Food
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExpandedStaffId(isExpanded ? null : s.id)}
+                      className="ml-auto text-[11px] font-semibold text-[#6B6B75] hover:text-[#1E1E24]"
+                    >
+                      {isExpanded ? 'Hide Details ▲' : `View Entries (${summary.entries.length}) ▼`}
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="mt-3 pt-2.5 border-t border-[#E2E4E8] space-y-2">
+                      {summary.entries.length === 0 ? (
+                        <p className="text-xs text-[#6B6B75] text-center py-2">
+                          No food or advance recorded for {khataMonth}.
+                        </p>
+                      ) : (
+                        <>
+                          {summary.entries.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="flex items-center justify-between text-xs bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8]"
+                            >
+                              <div>
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                      entry.type === 'FOOD'
+                                        ? 'bg-orange-100 text-orange-800'
+                                        : 'bg-blue-100 text-blue-800'
+                                    }`}
+                                  >
+                                    {entry.type === 'FOOD' ? 'FOOD' : 'ADVANCE'}
+                                  </span>
+                                  <span className="font-semibold text-[#1E1E24]">{entry.description}</span>
+                                </div>
+                                <span className="text-[10px] text-[#6B6B75] block mt-0.5">{entry.dateStr}</span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-[#1E1E24]">₹{formatPrice(entry.amount)}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deleteStaffKhataEntry(entry.id);
+                                    setKhataEntries(loadStaffKhata());
+                                  }}
+                                  className="text-red-500 hover:text-red-700 p-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Settle & clear all ${khataMonth} Khata entries for ${s.name}?`)) {
+                                clearStaffMonthKhata(s.id, khataMonth);
+                                setKhataEntries(loadStaffKhata());
+                              }
+                            }}
+                            className="w-full py-2 mt-1 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100"
+                          >
+                            ✓ Settle / Clear {khataMonth} Hisab (₹{formatPrice(summary.grandTotal)})
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Add Khata / Advance Modal */}
+      {showKhataModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
+              <h3 className="font-bold text-[#1E1E24] text-base">
+                {khataType === 'ADVANCE' ? 'Add Cash Advance' : 'Add Staff Food Entry'}
+              </h3>
+              <button type="button" onClick={() => setShowKhataModal(false)} className="text-neutral-400 hover:text-neutral-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddKhataSubmit} className="p-4 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Staff / Worker</label>
+                <select
+                  value={khataStaffId}
+                  onChange={(e) => setKhataStaffId(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
+                >
+                  {staffList.map((st) => (
+                    <option key={st.id} value={st.id}>{st.name} ({getRoleLabel(st.role)})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setKhataType('ADVANCE')}
+                  className={`py-2 rounded-xl text-xs font-bold border ${khataType === 'ADVANCE' ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'}`}
+                >
+                  Cash Advance
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setKhataType('FOOD')}
+                  className={`py-2 rounded-xl text-xs font-bold border ${khataType === 'FOOD' ? 'bg-[#FF6B35] text-white border-[#FF6B35]' : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'}`}
+                >
+                  Staff Food
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Amount (₹)</label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={khataAmount}
+                  onChange={(e) => setKhataAmount(e.target.value)}
+                  placeholder="e.g. 500"
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date</label>
+                <input
+                  type="date"
+                  value={khataDate}
+                  onChange={(e) => e.target.value && setKhataDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Note / Items (Optional)</label>
+                <input
+                  type="text"
+                  value={khataNote}
+                  onChange={(e) => setKhataNote(e.target.value)}
+                  placeholder={khataType === 'ADVANCE' ? 'e.g. Mid-month salary advance' : 'e.g. 1 Chicken Roll + Cold Drink'}
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                />
+              </div>
+
+              <div className="pt-2 flex gap-2">
+                <button type="button" onClick={() => setShowKhataModal(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
+                  Cancel
+                </button>
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
+                  Save Entry
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
