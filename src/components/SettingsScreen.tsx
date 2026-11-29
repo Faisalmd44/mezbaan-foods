@@ -1,7 +1,7 @@
 import { getGoogleSheetUrl, setGoogleSheetUrl } from '../utils/googleSheetSync';
 import React, { useState } from 'react';
-import { exportAppDataJSON, importAppDataJSON, Staff } from '../types';
-import { exportAppDataJSON, importAppDataJSON,
+import { Staff } from '../types';
+import {
   Percent,
   Sliders,
   Printer,
@@ -40,6 +40,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [gstinInput, setGstinInput] = useState<string>(() => getRestaurantGstin());
   const [gstinError, setGstinError] = useState<string | null>(null);
   const [lowStockThreshold, setLowStockThresholdState] = useState<number>(() => getLowStockThreshold());
+  const [sheetUrlInput, setSheetUrlInput] = useState<string>(() => getGoogleSheetUrl());
+  const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
   const printerState = bluetoothPrinterService.getState();
