@@ -42,6 +42,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [lowStockThreshold, setLowStockThresholdState] = useState<number>(() => getLowStockThreshold());
   const [sheetUrlInput, setSheetUrlInput] = useState<string>(() => getGoogleSheetUrl());
   const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
   const printerState = bluetoothPrinterService.getState();
@@ -465,26 +466,39 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </span>
         </div>
         <p className="text-xs text-[#6B6B75] mb-3.5">
-          Paste your Google Apps Script Web App URL below. Every bill will automatically sync live to your Google Sheet, plus you can manually sync full data anytime.
+          Paste your Google Apps Script Web App URL (ending with /exec). Every new bill syncs automatically, or tap Sync Now below.
         </p>
 
         <div className="space-y-2.5">
           <input
             type="url"
             value={sheetUrlInput}
-            onChange={(e) => setSheetUrlInput(e.target.value)}
+            onChange={(e) => {
+              setSheetUrlInput(e.target.value);
+              setSyncStatus(null);
+            }}
             placeholder="https://script.google.com/macros/s/.../exec"
             className="w-full px-3 py-2.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
           />
+
+          {syncStatus && (
+            <div className={`p-2.5 rounded-xl text-xs font-semibold border ${syncStatus.ok ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-red-50 text-red-700 border-red-200"}`}>
+              {syncStatus.text}
+            </div>
+          )}
 
           <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={() => {
-                setGoogleSheetUrl(sheetUrlInput);
-                showFeedback(sheetUrlInput.trim() ? "Google Sheet URL saved! Live sync enabled." : "Google Sheet URL cleared.");
+                const trimmed = sheetUrlInput.trim();
+                setGoogleSheetUrl(trimmed);
+                setSyncStatus({
+                  ok: Boolean(trimmed),
+                  text: trimmed ? "URL saved! Now tap Sync Now to test connection." : "URL cleared."
+                });
               }}
-              className="flex-1 bg-[#1E1E24] hover:bg-black text-white font-semibold py-2.5 px-4 rounded-xl text-xs"
+              className="flex-1 bg-[#1E1E24] active:scale-[0.98] text-white font-semibold py-2.5 px-4 rounded-xl text-xs transition-transform"
             >
               Save URL
             </button>
@@ -495,23 +509,26 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               onClick={async () => {
                 const targetUrl = sheetUrlInput.trim() || getGoogleSheetUrl();
                 if (!targetUrl) {
-                  alert("Please paste and save your Google Apps Script Web App URL first.");
+                  setSyncStatus({ ok: false, text: "Please paste your Google Apps Script Web App URL first." });
                   return;
                 }
                 setGoogleSheetUrl(targetUrl);
                 setIsSyncingSheet(true);
+                setSyncStatus({ ok: true, text: "Connecting to Google Sheet..." });
                 try {
                   const res = await syncFullBackupToGoogleSheet();
                   if (res.ok) {
-                    showFeedback("Full data synced to Google Sheet successfully!");
+                    setSyncStatus({ ok: true, text: "✅ Synced! Open your Google Sheet and check FullBackup / Sales tabs." });
                   } else {
-                    alert("Sync failed: " + (res.message || "Please check Web App URL and ensure Apps Script access is set to Anyone."));
+                    setSyncStatus({ ok: false, text: "❌ " + (res.message || "Sync failed. Check URL & Apps Script Anyone access.") });
                   }
+                } catch (err: any) {
+                  setSyncStatus({ ok: false, text: "❌ Error: " + (err?.message || "Unknown error") });
                 } finally {
                   setIsSyncingSheet(false);
                 }
               }}
-              className="flex-1 bg-[#FF6B35] hover:bg-[#e85a26] text-white font-semibold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50"
+              className="flex-1 bg-[#FF6B35] active:scale-[0.98] text-white font-semibold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50 transition-transform"
             >
               {isSyncingSheet ? "Syncing..." : "☁️ Sync Now to Google Sheet"}
             </button>
