@@ -676,7 +676,9 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           );
         })()}
 
-        {salesMainTab === 'BILLS' && (<>
+      </div>
+
+      {salesMainTab === 'BILLS' && (<>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8]">
           {(
@@ -704,7 +706,6 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             </button>
           ))}
         </div>
-      </div>
 
       {/* Recharts Bar Chart Card: Revenue Per Day for Current Week */}
       <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 sm:p-5 shadow-xs mb-5">
