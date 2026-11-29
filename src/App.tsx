@@ -4,7 +4,7 @@ import {
   AppScreen,
   Category,
   MenuItem,
-  Staff,
+  Staff, StaffRole,
   BillWithItems,
   ReceiptData,
   PaymentMode,
@@ -70,7 +70,7 @@ export function App() {
     saveCurrentStaffId(staff.id);
   };
 
-  const handleAddStaff = (name: string, pin: string, role: 'ADMIN' | 'CASHIER') => {
+  const handleAddStaff = (name: string, pin: string, role: StaffRole) => {
     const newStaff: Staff = {
       id: Date.now(),
       name,

@@ -54,6 +54,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('week');
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentMode>('ALL');
 
   // Helper to get local date key "YYYY-MM-DD"
   const getDateKey = (timestamp: number | Date) => {
@@ -183,7 +184,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [bills, selectedDayKey, currentWeekDays, dateFilter]);
 
   const filteredLedgerBills = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    if (paymentFilter !== 'ALL' && item.bill.paymentMode !== paymentFilter) return false;
+      const q = searchQuery.trim().toLowerCase();
     if (!q) return displayedBills;
     return displayedBills.filter((item) => {
       const cust = (item.bill.customerName || "").toLowerCase();
@@ -575,7 +577,26 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               Showing {filteredLedgerBills.length} recorded {filteredLedgerBills.length === 1 ? 'bill' : 'bills'}
             </span>
           </div>
-          <div className="relative w-full sm:w-64">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            {/* Payment Mode Filter Pills */}
+            <div className="flex items-center gap-1 bg-[#F8F9FA] p-1 rounded-xl border border-[#E2E4E8] overflow-x-auto">
+              {(['ALL', 'CASH', 'UPI', 'OTHER'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setPaymentFilter(mode)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap ${
+                    paymentFilter === mode
+                      ? 'bg-[#1E1E24] text-white shadow-2xs'
+                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
+                  }`}
+                >
+                  {mode === 'ALL' ? 'All Modes' : mode === 'OTHER' ? 'Card / Other' : mode}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-56">
             <Search className="w-4 h-4 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -584,6 +605,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               placeholder="Search customer name, bill #..."
               className="w-full pl-9 pr-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
             />
+            </div>
           </div>
         </div>
 

@@ -1,13 +1,25 @@
 import React, { useState } from 'react';
-import { Staff } from '../types';
-import { Users, UserCheck, Plus, X, Shield, Lock } from 'lucide-react';
+import { Staff, StaffRole } from '../types';
+import { Users, UserCheck, Plus, X, Shield, Lock, ChefHat, Wrench } from 'lucide-react';
 
 interface StaffScreenProps {
   staffList: Staff[];
   currentStaff: Staff;
   onSwitchStaff: (staff: Staff) => void;
-  onAddStaff: (name: string, pin: string, role: 'ADMIN' | 'CASHIER') => void;
+  onAddStaff: (name: string, pin: string, role: StaffRole) => void;
 }
+
+const ROLE_OPTIONS: { value: StaffRole; label: string; badgeClass: string }[] = [
+  { value: 'CASHIER', label: 'Cashier', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { value: 'FOOD_MAKER', label: 'Food Maker', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
+  { value: 'KITCHEN_HELPER', label: 'Kitchen Helper', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
+  { value: 'WORKER', label: 'Worker', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  { value: 'ADMIN', label: 'Admin', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+];
+
+export const getRoleLabel = (role: StaffRole): string => {
+  return ROLE_OPTIONS.find((r) => r.value === role)?.label || role;
+};
 
 export const StaffScreen: React.FC<StaffScreenProps> = ({
   staffList,
@@ -18,24 +30,22 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
-  const [role, setRole] = useState<'ADMIN' | 'CASHIER'>('CASHIER');
+  const [role, setRole] = useState<StaffRole>('CASHIER');
   const [error, setError] = useState<string | null>(null);
 
   const handleSaveStaff = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setError('Please provide a staff name');
+      setError('Please provide a staff/worker name');
       return;
     }
-    if (!pin.trim()) {
-      setError('Please provide a numeric PIN');
-      return;
-    }
+    const finalPin = pin.trim() || '0000';
 
-    onAddStaff(name.trim(), pin.trim(), role);
+    onAddStaff(name.trim(), finalPin, role);
     setShowAddDialog(false);
     setName('');
     setPin('');
+    setRole('CASHIER');
     setError(null);
   };
 
@@ -44,9 +54,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-xl font-bold text-[#1E1E24]">Staff Accounts</h2>
+          <h2 className="text-xl font-bold text-[#1E1E24]">Staff & Workers</h2>
           <p className="text-xs text-[#FF6B35] font-semibold mt-0.5">
-            Current Logged In: {currentStaff.name} ({currentStaff.role})
+            Current Active: {currentStaff.name} ({getRoleLabel(currentStaff.role)})
           </p>
         </div>
         <button
@@ -55,13 +65,14 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
           className="py-2 px-3.5 bg-[#1E1E24] text-white rounded-xl text-xs font-bold hover:bg-black transition-all flex items-center gap-1.5 shadow-xs"
         >
           <Plus className="w-4 h-4" />
-          <span>New Staff</span>
+          <span>Add Staff</span>
         </button>
       </div>
 
       <div className="space-y-2.5">
         {staffList.map((s) => {
           const isCurrent = s.id === currentStaff.id;
+          const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
           return (
             <div
               key={s.id}
@@ -80,18 +91,31 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                 >
                   {s.role === 'ADMIN' ? (
                     <Shield className="w-5 h-5 text-[#FF6B35]" />
+                  ) : s.role === 'FOOD_MAKER' || s.role === 'KITCHEN_HELPER' ? (
+                    <ChefHat className="w-5 h-5 text-[#FF6B35]" />
+                  ) : s.role === 'WORKER' ? (
+                    <Wrench className="w-5 h-5 text-emerald-600" />
                   ) : (
                     <Users className="w-5 h-5 text-[#6B6B75]" />
                   )}
                 </div>
                 <div>
-                  <h4 className="font-bold text-sm leading-tight">{s.name}</h4>
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-bold text-sm leading-tight">{s.name}</h4>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        isCurrent ? 'bg-white/15 text-white border-white/20' : roleMeta.badgeClass
+                      }`}
+                    >
+                      {roleMeta.label}
+                    </span>
+                  </div>
                   <span
                     className={`text-xs block mt-0.5 ${
                       isCurrent ? 'text-white/70' : 'text-[#6B6B75]'
                     }`}
                   >
-                    Role: {s.role}
+                    Designation: {roleMeta.label}
                   </span>
                 </div>
               </div>
@@ -99,7 +123,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
               {isCurrent ? (
                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B35]/20 text-[#FF6B35] text-xs font-bold">
                   <UserCheck className="w-3.5 h-3.5" />
-                  <span>Active Cashier</span>
+                  <span>Active</span>
                 </div>
               ) : (
                 <button
@@ -121,7 +145,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#FF6B35]" />
-                <h3 className="font-bold text-[#1E1E24] text-base">Add Staff Member</h3>
+                <h3 className="font-bold text-[#1E1E24] text-base">Add Staff / Worker</h3>
               </div>
               <button
                 type="button"
@@ -147,14 +171,36 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. John Doe"
+                  placeholder="e.g. Rahul / Imran"
                   className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
-                  Login PIN
+                  Designation / Role
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {ROLE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setRole(opt.value)}
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-colors ${
+                        role === opt.value
+                          ? 'bg-[#1E1E24] text-white border-[#1E1E24]'
+                          : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:border-neutral-400'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
+                  Login PIN <span className="text-[#6B6B75] font-normal">(Optional for workers, default 0000)</span>
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -163,39 +209,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                     maxLength={6}
                     value={pin}
                     onChange={(e) => setPin(e.target.value)}
-                    placeholder="4-digit PIN"
+                    placeholder="4-digit PIN (optional)"
                     className="w-full pl-9 pr-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
                   />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
-                  Role
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRole('CASHIER')}
-                    className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
-                      role === 'CASHIER'
-                        ? 'bg-[#1E1E24] text-white border-[#1E1E24]'
-                        : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'
-                    }`}
-                  >
-                    Cashier
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRole('ADMIN')}
-                    className={`py-2 rounded-xl text-xs font-bold border transition-colors ${
-                      role === 'ADMIN'
-                        ? 'bg-[#1E1E24] text-white border-[#1E1E24]'
-                        : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'
-                    }`}
-                  >
-                    Admin
-                  </button>
                 </div>
               </div>
 

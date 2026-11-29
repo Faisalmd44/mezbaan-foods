@@ -1,3 +1,4 @@
+import { getGoogleSheetUrl, setGoogleSheetUrl } from '../utils/googleSheetSync';
 import React, { useState } from 'react';
 import { exportAppDataJSON, importAppDataJSON, Staff } from '../types';
 import { exportAppDataJSON, importAppDataJSON,
@@ -453,6 +454,75 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </div>
       </div>
     
+      {/* Google Sheets Live Cloud Sync Card */}
+      <div className="bg-white rounded-2xl border border-[#E2E4E8] p-5 shadow-xs mb-5">
+        <div className="flex items-center justify-between mb-1">
+          <h3 className="text-base font-bold text-[#1E1E24]">Google Sheets Cloud Auto-Sync</h3>
+          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${getGoogleSheetUrl() ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
+            {getGoogleSheetUrl() ? "Connected" : "Not Linked"}
+          </span>
+        </div>
+        <p className="text-xs text-[#6B6B75] mb-3.5">
+          Paste your Google Apps Script Web App URL below. Every bill will automatically sync live to your Google Sheet, plus you can manually sync full data anytime.
+        </p>
+
+        <div className="space-y-2.5">
+          <input
+            type="url"
+            value={sheetUrlInput}
+            onChange={(e) => setSheetUrlInput(e.target.value)}
+            placeholder="https://script.google.com/macros/s/.../exec"
+            className="w-full px-3 py-2.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+          />
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setGoogleSheetUrl(sheetUrlInput);
+                showFeedback(sheetUrlInput.trim() ? "Google Sheet URL saved! Live sync enabled." : "Google Sheet URL cleared.");
+              }}
+              className="flex-1 bg-[#1E1E24] hover:bg-black text-white font-semibold py-2.5 px-4 rounded-xl text-xs"
+            >
+              Save URL
+            </button>
+
+            <button
+              type="button"
+              disabled={isSyncingSheet}
+              onClick={async () => {
+                const targetUrl = sheetUrlInput.trim() || getGoogleSheetUrl();
+                if (!targetUrl) {
+                  alert("Please paste and save your Google Apps Script Web App URL first.");
+                  return;
+                }
+                setGoogleSheetUrl(targetUrl);
+                setIsSyncingSheet(true);
+                try {
+                  await fetch(targetUrl, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain" },
+                    body: JSON.stringify({
+                      action: "fullSync",
+                      fullBackupJson: exportAppDataJSON()
+                    })
+                  });
+                  showFeedback("Full data synced to Google Sheet successfully!");
+                } catch (err) {
+                  alert("Sync failed. Please check internet connection and Web App URL.");
+                } finally {
+                  setIsSyncingSheet(false);
+                }
+              }}
+              className="flex-1 bg-[#FF6B35] hover:bg-[#e85a26] text-white font-semibold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50"
+            >
+              {isSyncingSheet ? "Syncing..." : "☁️ Sync Now to Google Sheet"}
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Data Backup & Restore Card */}
       <div className="bg-white rounded-2xl border border-[#E2E4E8] p-5 shadow-xs mb-5">
         <h3 className="text-base font-bold text-[#1E1E24] mb-1">Data Backup & Safety</h3>

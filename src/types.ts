@@ -1,5 +1,5 @@
 export type PaymentMode = 'CASH' | 'UPI' | 'OTHER';
-export type StaffRole = 'ADMIN' | 'CASHIER';
+export type StaffRole = 'ADMIN' | 'CASHIER' | 'FOOD_MAKER' | 'KITCHEN_HELPER' | 'WORKER';
 export type ViewMode = 'GRID' | 'LIST';
 export type PaperWidth = 'MM80' | 'MM58';
 export type AppScreen = 'POS' | 'SALES' | 'MENU' | 'STAFF' | 'SETTINGS';
