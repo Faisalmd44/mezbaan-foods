@@ -358,7 +358,8 @@ export function createBillTransaction(
   cashReceived: number | null,
   changeGiven: number | null,
   staffName: string,
-  cartLines: CartLine[]
+  cartLines: CartLine[],
+  customerName?: string
 ): ReceiptData {
   const billNumber = generateNextBillNumber();
   const timestamp = Date.now();
@@ -378,6 +379,7 @@ export function createBillTransaction(
     cashReceived,
     changeGiven,
     staffName,
+    customerName: customerName?.trim() || undefined,
     itemCount: cartLines.reduce((acc, line) => acc + line.quantity, 0),
     gstin: currentGstin
   };
@@ -414,6 +416,7 @@ export function createBillTransaction(
     cashReceived,
     changeGiven,
     staffName,
+    customerName: customerName?.trim() || undefined,
     gstin: currentGstin
   };
 }

@@ -251,6 +251,9 @@ class BluetoothPrinterService {
     addBytes(0x1B, 0x61, 0x00);
     addLine(formatCols(`Bill No: ${receipt.billNumber}`, formatDateTime(receipt.timestampMillis)));
     addLine(formatCols(`Cashier: ${receipt.staffName}`, `Mode: ${receipt.paymentMode}`));
+    if (receipt.customerName) {
+      addLine(`Customer: ${receipt.customerName}`);
+    }
     addLine(separator);
 
     addBytes(0x1B, 0x45, 0x01);

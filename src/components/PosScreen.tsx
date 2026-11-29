@@ -31,7 +31,8 @@ interface PosScreenProps {
     cashReceived: number | null,
     changeGiven: number | null,
     staffName: string,
-    cartLines: CartLine[]
+    cartLines: CartLine[],
+    customerName?: string
   ) => ReceiptData;
 }
 
@@ -47,6 +48,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   const [viewMode, setViewMode] = useState<ViewMode>('GRID');
   const [cart, setCart] = useState<Record<number, CartLine>>({});
   const [discountPercent, setDiscountPercent] = useState<number>(0);
+  const [discountFlatText, setDiscountFlatText] = useState<string>("");
+  const [customerName, setCustomerName] = useState<string>("");
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [cashReceivedText, setCashReceivedText] = useState('');
@@ -111,8 +114,12 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   }, [cartLines]);
 
   const discountAmount = useMemo(() => {
+    const flatVal = parseFloat(discountFlatText);
+    if (!isNaN(flatVal) && flatVal > 0) {
+      return Math.min(subtotal, flatVal);
+    }
     return subtotal * (discountPercent / 100);
-  }, [subtotal, discountPercent]);
+  }, [subtotal, discountPercent, discountFlatText]);
 
   const taxableAmount = Math.max(0, subtotal - discountAmount);
   const taxRate = applyGst ? gstRate : 0.0;
@@ -193,6 +200,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   const handleClearCart = () => {
     setCart({});
     setDiscountPercent(0);
+    setDiscountFlatText("");
+    setCustomerName("");
     setCashReceivedText('');
     setPaymentMode('CASH');
   };
@@ -211,7 +220,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         cashReceived,
         changeDue,
         currentStaff.name,
-        cartLines
+        cartLines,
+        customerName
       );
       handleClearCart();
       setIsCheckoutOpen(false);
@@ -650,7 +660,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
               </div>
               {discountAmount > 0 && (
                 <div className="flex justify-between text-[#C62828]">
-                  <span>Discount ({discountPercent}%)</span>
+                  <span>Discount</span>
                   <span>-₹{formatPrice(discountAmount)}</span>
                 </div>
               )}
@@ -695,6 +705,42 @@ export const PosScreen: React.FC<PosScreenProps> = ({
 
             {/* Content */}
             <div className="p-5 overflow-y-auto space-y-4">
+              {/* Customer Name & Discount Inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B6B75] uppercase tracking-wider mb-1">
+                    Customer Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="e.g. Rahul, Table 2..."
+                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-medium text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-[#6B6B75] uppercase tracking-wider mb-1">
+                    Discount (₹)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B6B75]">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      inputMode="decimal"
+                      value={discountFlatText}
+                      onChange={(e) => {
+                        setDiscountFlatText(e.target.value);
+                        setDiscountPercent(0);
+                      }}
+                      placeholder="0"
+                      className="w-full pl-7 pr-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Order breakdown */}
               <div className="bg-[#F8F9FA] rounded-xl p-3.5 border border-[#E2E4E8] space-y-1.5 text-xs text-[#6B6B75]">
                 <div className="flex justify-between">
@@ -703,7 +749,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-[#C62828]">
-                    <span>Discount ({discountPercent}%)</span>
+                    <span>Discount</span>
                     <span>-₹{formatPrice(discountAmount)}</span>
                   </div>
                 )}

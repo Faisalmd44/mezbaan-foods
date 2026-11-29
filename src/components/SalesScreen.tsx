@@ -22,7 +22,9 @@ import {
   Award,
   Calendar,
   Filter,
-  RotateCcw
+  RotateCcw,
+  Search,
+  User
 } from 'lucide-react';
 
 interface SalesScreenProps {
@@ -51,6 +53,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   type DateRangeFilter = 'today' | 'week' | 'month' | 'all';
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('week');
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Helper to get local date key "YYYY-MM-DD"
   const getDateKey = (timestamp: number | Date) => {
@@ -179,6 +182,18 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
     return bills;
   }, [bills, selectedDayKey, currentWeekDays, dateFilter]);
 
+  const filteredLedgerBills = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return displayedBills;
+    return displayedBills.filter((item) => {
+      const cust = (item.bill.customerName || "").toLowerCase();
+      const billNo = (item.bill.billNumber || "").toLowerCase();
+      const staff = (item.bill.staffName || "").toLowerCase();
+      const itemsMatch = item.items.some((i) => i.itemName.toLowerCase().includes(q));
+      return cust.includes(q) || billNo.includes(q) || staff.includes(q) || itemsMatch;
+    });
+  }, [displayedBills, searchQuery]);
+
   // Selected scope metrics
   const scopeMetrics = useMemo(() => {
     const total = displayedBills.reduce((acc, item) => acc + item.bill.totalAmount, 0);
@@ -222,6 +237,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       cashReceived: b.cashReceived,
       changeGiven: b.changeGiven,
       staffName: b.staffName,
+      customerName: b.customerName,
       gstin: b.gstin ?? '07AAAAA0000A1Z5'
     };
     onSelectReceipt(receipt);
@@ -550,19 +566,28 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
 
       {/* Transaction Bills Ledger */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#1E1E24]">
               {selectedDayData ? `Bills on ${selectedDayData.dayName}, ${selectedDayData.dateFormatted}` : 'Transaction Ledger'}
             </h3>
             <span className="text-xs text-[#6B6B75]">
-              Showing {displayedBills.length} recorded {displayedBills.length === 1 ? 'bill' : 'bills'}
+              Showing {filteredLedgerBills.length} recorded {filteredLedgerBills.length === 1 ? 'bill' : 'bills'}
             </span>
           </div>
-          <span className="text-xs text-[#6B6B75] hidden sm:inline">Tap to view receipt & reprint</span>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search customer name, bill #..."
+              className="w-full pl-9 pr-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+            />
+          </div>
         </div>
 
-        {displayedBills.length === 0 ? (
+        {filteredLedgerBills.length === 0 ? (
           <div className="bg-white rounded-2xl border border-[#E2E4E8] p-8 text-center">
             <FileText className="w-12 h-12 text-[#6B6B75]/30 mx-auto mb-2" />
             <p className="font-semibold text-[#1E1E24] text-sm">No bills found for this selection</p>
@@ -574,7 +599,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </div>
         ) : (
           <div className="space-y-2">
-            {displayedBills.map((item) => {
+            {filteredLedgerBills.map((item) => {
               const b = item.bill;
               return (
                 <div
@@ -593,6 +618,11 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-[#1E1E24]">{b.billNumber}</span>
+                        {b.customerName && (
+                          <span className="text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md">
+                            {b.customerName}
+                          </span>
+                        )}
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-sm bg-[#F8F9FA] border border-[#E2E4E8] text-[#6B6B75]">
                           {b.itemCount} items
                         </span>

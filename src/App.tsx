@@ -159,7 +159,8 @@ export function App() {
     cashReceived: number | null,
     changeGiven: number | null,
     staffName: string,
-    cartLines: CartLine[]
+    cartLines: CartLine[],
+    customerName?: string
   ): ReceiptData => {
     const receipt = createBillTransaction(
       subtotal,
@@ -171,7 +172,8 @@ export function App() {
       cashReceived,
       changeGiven,
       staffName,
-      cartLines
+      cartLines,
+      customerName
     );
 
     // Refresh live bills state

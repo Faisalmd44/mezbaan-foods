@@ -52,6 +52,7 @@ export interface Bill {
   cashReceived: number | null;
   changeGiven: number | null;
   staffName: string;
+  customerName?: string;
   itemCount: number;
   gstin?: string;
 }
@@ -91,5 +92,6 @@ export interface ReceiptData {
   cashReceived: number | null;
   changeGiven: number | null;
   staffName: string;
+  customerName?: string;
   gstin?: string;
 }
