@@ -7,7 +7,7 @@ android {
         applicationId "com.mezbaan.pos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode Integer.parseInt(System.getenv("BUILD_NUMBER") ?: "${System.currentTimeMillis() / 1000}".toInteger())
+        versionCode (int) (System.currentTimeMillis() / 1000)
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
