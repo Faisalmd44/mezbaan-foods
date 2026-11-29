@@ -1,4 +1,4 @@
-import { getGoogleSheetUrl, setGoogleSheetUrl, syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
+import { getGoogleSheetUrl, setGoogleSheetUrl, syncFullBackupToGoogleSheet, fetchBackupFromGoogleSheet } from '../utils/googleSheetSync';
 import React, { useState } from 'react';
 import { Staff } from '../types';
 import {
@@ -503,6 +503,48 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               Save URL
             </button>
 
+            <button
+              type="button"
+              disabled={isSyncingSheet}
+              onClick={async () => {
+                const targetUrl = sheetUrlInput.trim() || getGoogleSheetUrl();
+                if (!targetUrl) {
+                  setSyncStatus({ ok: false, text: "Please paste your Google Apps Script Web App URL first." });
+                  return;
+                }
+                if (!window.confirm("Restore all bills, menu, staff, attendance & khata from Google Sheet? Current device data will be replaced with cloud backup.")) {
+                  return;
+                }
+                setGoogleSheetUrl(targetUrl);
+                setIsSyncingSheet(true);
+                setSyncStatus({ ok: true, text: "Fetching backup from Google Sheet..." });
+                try {
+                  const jsonStr = await fetchBackupFromGoogleSheet();
+                  if (!jsonStr) {
+                    setSyncStatus({ ok: false, text: "❌ No valid backup found on Google Sheet (check doGet in Apps Script)." });
+                  } else if (importAppDataJSON(jsonStr)) {
+                    const parsed = JSON.parse(jsonStr);
+                    if (parsed.staffKhata) localStorage.setItem("mezbaan_staff_khata_entries", JSON.stringify(parsed.staffKhata));
+                    if (parsed.customerKhata) localStorage.setItem("mezbaan_customer_khata_tx", JSON.stringify(parsed.customerKhata));
+                    if (parsed.attendance) localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(parsed.attendance));
+                    setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });
+                    setTimeout(() => window.location.reload(), 1000);
+                  } else {
+                    setSyncStatus({ ok: false, text: "❌ Backup format invalid." });
+                  }
+                } catch (err: any) {
+                  setSyncStatus({ ok: false, text: "❌ Restore failed: " + (err?.message || "Unknown error") });
+                } finally {
+                  setIsSyncingSheet(false);
+                }
+              }}
+              className="flex-1 bg-emerald-600 active:scale-[0.98] text-white font-semibold py-2.5 px-4 rounded-xl text-xs disabled:opacity-50 transition-transform"
+            >
+              ⬇️ Restore from Sheet
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               disabled={isSyncingSheet}
