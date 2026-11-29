@@ -116,18 +116,26 @@ export async function fetchBackupFromGoogleSheet(): Promise<string | null> {
 
   try {
     const res = await CapacitorHttp.get({ url });
-    const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
-    const parsed = JSON.parse(text);
-    if (parsed && parsed.bills) {
-      return text;
+    let data = res.data;
+    if (typeof data === 'string') {
+      data = JSON.parse(data);
+    }
+    if (typeof data === 'string') {
+      data = JSON.parse(data);
+    }
+    if (data && (Array.isArray(data.bills) || Array.isArray(data.menuItems))) {
+      return JSON.stringify(data);
     }
     return null;
   } catch {
     try {
       const res = await fetch(url);
       const text = await res.text();
-      const parsed = JSON.parse(text);
-      if (parsed && parsed.bills) return text;
+      let data = JSON.parse(text);
+      if (typeof data === 'string') data = JSON.parse(data);
+      if (data && (Array.isArray(data.bills) || Array.isArray(data.menuItems))) {
+        return JSON.stringify(data);
+      }
       return null;
     } catch {
       return null;

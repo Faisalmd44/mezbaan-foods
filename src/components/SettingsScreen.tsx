@@ -522,15 +522,20 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   const jsonStr = await fetchBackupFromGoogleSheet();
                   if (!jsonStr) {
                     setSyncStatus({ ok: false, text: "❌ No valid backup found on Google Sheet (check doGet in Apps Script)." });
-                  } else if (importAppDataJSON(jsonStr)) {
+                  } else {
                     const parsed = JSON.parse(jsonStr);
+                    const ok = importAppDataJSON(jsonStr);
+                    if (!ok) {
+                      if (Array.isArray(parsed.categories)) localStorage.setItem("mezbaan_categories", JSON.stringify(parsed.categories));
+                      if (Array.isArray(parsed.menuItems)) localStorage.setItem("mezbaan_menu_items", JSON.stringify(parsed.menuItems));
+                      if (Array.isArray(parsed.bills)) localStorage.setItem("mezbaan_bills", JSON.stringify(parsed.bills));
+                      if (Array.isArray(parsed.staff)) localStorage.setItem("mezbaan_staff", JSON.stringify(parsed.staff));
+                    }
                     if (parsed.staffKhata) localStorage.setItem("mezbaan_staff_khata_entries", JSON.stringify(parsed.staffKhata));
                     if (parsed.customerKhata) localStorage.setItem("mezbaan_customer_khata_tx", JSON.stringify(parsed.customerKhata));
                     if (parsed.attendance) localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(parsed.attendance));
                     setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });
                     setTimeout(() => window.location.reload(), 1000);
-                  } else {
-                    setSyncStatus({ ok: false, text: "❌ Backup format invalid." });
                   }
                 } catch (err: any) {
                   setSyncStatus({ ok: false, text: "❌ Restore failed: " + (err?.message || "Unknown error") });
