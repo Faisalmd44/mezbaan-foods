@@ -1,3 +1,4 @@
+import { CapacitorHttp } from '@capacitor/core';
 import { ReceiptData } from '../types';
 import { exportAppDataJSON } from '../data/storage';
 
@@ -9,6 +10,61 @@ export function getGoogleSheetUrl(): string {
 
 export function setGoogleSheetUrl(url: string): void {
   localStorage.setItem(SHEET_URL_KEY, url.trim());
+}
+
+function buildCompactBackupJSON(): string {
+  try {
+    const raw = exportAppDataJSON();
+    const parsed = JSON.parse(raw);
+    // Strip large base64 data-URI images so Google Sheet cell 50k char limit never overflows
+    if (Array.isArray(parsed.menuItems)) {
+      parsed.menuItems = parsed.menuItems.map((item: any) => ({
+        ...item,
+        imageUrl: item.imageUrl && item.imageUrl.startsWith('data:') ? '' : item.imageUrl
+      }));
+    }
+    const attRaw = localStorage.getItem('mezbaan_staff_attendance');
+    if (attRaw) {
+      parsed.attendance = JSON.parse(attRaw);
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return exportAppDataJSON();
+  }
+}
+
+async function postToAppsScript(url: string, payload: Record<string, any>): Promise<{ ok: boolean; message?: string }> {
+  const cleanUrl = url.trim();
+  if (!cleanUrl.startsWith('https://script.google.com/')) {
+    return { ok: false, message: 'Invalid URL. Must start with https://script.google.com/macros/s/...' };
+  }
+
+  try {
+    const res = await CapacitorHttp.post({
+      url: cleanUrl,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      data: JSON.stringify(payload),
+      connectTimeout: 15000,
+      readTimeout: 15000
+    });
+    if (res.status >= 200 && res.status < 400) {
+      return { ok: true };
+    }
+    return { ok: false, message: `Server returned HTTP ${res.status}. Ensure Apps Script deployment access is set to "Anyone".` };
+  } catch (nativeErr) {
+    // Fallback to browser fetch if running outside native Android
+    try {
+      await fetch(cleanUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return { ok: true };
+    } catch (fetchErr: any) {
+      return { ok: false, message: fetchErr?.message || 'Network request failed' };
+    }
+  }
 }
 
 export async function syncBillToGoogleSheet(receipt: ReceiptData): Promise<boolean> {
@@ -33,42 +89,21 @@ export async function syncBillToGoogleSheet(receipt: ReceiptData): Promise<boole
       paymentMode: receipt.paymentMode,
       staffName: receipt.staffName
     },
-    fullBackupJson: exportAppDataJSON()
+    fullBackupJson: buildCompactBackupJSON()
   };
 
-  try {
-    await fetch(url, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
-    return true;
-  } catch (e) {
-    console.error('Google Sheet sync error:', e);
-    return false;
-  }
+  const result = await postToAppsScript(url, payload);
+  return result.ok;
 }
 
-export async function syncFullBackupToGoogleSheet(): Promise<boolean> {
+export async function syncFullBackupToGoogleSheet(): Promise<{ ok: boolean; message?: string }> {
   const url = getGoogleSheetUrl();
-  if (!url) return false;
+  if (!url) return { ok: false, message: 'No Google Sheet URL configured.' };
 
-  try {
-    await fetch(url, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'fullBackupOnly',
-        fullBackupJson: exportAppDataJSON()
-      })
-    });
-    return true;
-  } catch (e) {
-    console.error('Full backup sync failed:', e);
-    return false;
-  }
+  return await postToAppsScript(url, {
+    action: 'fullBackupOnly',
+    fullBackupJson: buildCompactBackupJSON()
+  });
 }
 
 export async function fetchBackupFromGoogleSheet(): Promise<string | null> {
@@ -76,15 +111,22 @@ export async function fetchBackupFromGoogleSheet(): Promise<string | null> {
   if (!url) return null;
 
   try {
-    const res = await fetch(url);
-    const text = await res.text();
+    const res = await CapacitorHttp.get({ url });
+    const text = typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
     const parsed = JSON.parse(text);
     if (parsed && parsed.bills) {
       return text;
     }
     return null;
-  } catch (e) {
-    console.error('Restore from Google Sheet failed:', e);
-    return null;
+  } catch {
+    try {
+      const res = await fetch(url);
+      const text = await res.text();
+      const parsed = JSON.parse(text);
+      if (parsed && parsed.bills) return text;
+      return null;
+    } catch {
+      return null;
+    }
   }
 }

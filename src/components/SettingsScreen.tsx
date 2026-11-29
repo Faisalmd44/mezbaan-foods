@@ -1,4 +1,4 @@
-import { getGoogleSheetUrl, setGoogleSheetUrl } from '../utils/googleSheetSync';
+import { getGoogleSheetUrl, setGoogleSheetUrl, syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
 import React, { useState } from 'react';
 import { Staff } from '../types';
 import {
@@ -501,18 +501,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 setGoogleSheetUrl(targetUrl);
                 setIsSyncingSheet(true);
                 try {
-                  await fetch(targetUrl, {
-                    method: "POST",
-                    mode: "no-cors",
-                    headers: { "Content-Type": "text/plain" },
-                    body: JSON.stringify({
-                      action: "fullSync",
-                      fullBackupJson: exportAppDataJSON()
-                    })
-                  });
-                  showFeedback("Full data synced to Google Sheet successfully!");
-                } catch (err) {
-                  alert("Sync failed. Please check internet connection and Web App URL.");
+                  const res = await syncFullBackupToGoogleSheet();
+                  if (res.ok) {
+                    showFeedback("Full data synced to Google Sheet successfully!");
+                  } else {
+                    alert("Sync failed: " + (res.message || "Please check Web App URL and ensure Apps Script access is set to Anyone."));
+                  }
                 } finally {
                   setIsSyncingSheet(false);
                 }
