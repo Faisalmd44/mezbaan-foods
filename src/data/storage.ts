@@ -432,7 +432,7 @@ export function exportAppDataJSON(): string {
     bills: getBills(),
     gstEnabled: getGstEnabled(),
     gstRate: getGstRate(),
-    gstin: getGstin()
+    gstin: getRestaurantGstin()
   };
   return JSON.stringify(payload, null, 2);
 }
