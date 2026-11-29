@@ -23,6 +23,8 @@ function buildCompactBackupJSON(): string {
         imageUrl: item.imageUrl && item.imageUrl.startsWith('data:') ? '' : item.imageUrl
       }));
     }
+    const custKhataRaw = localStorage.getItem('mezbaan_customer_khata_tx');
+    if (custKhataRaw) parsed.customerKhata = JSON.parse(custKhataRaw);
     const khataRaw = localStorage.getItem('mezbaan_staff_khata_entries');
     if (khataRaw) parsed.staffKhata = JSON.parse(khataRaw);
     const attRaw = localStorage.getItem('mezbaan_staff_attendance');

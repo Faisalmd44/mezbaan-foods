@@ -37,34 +37,34 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   return (
     <>
-      {/* Top Header Bar */}
-      <header className="pt-[env(safe-area-inset-top,0px)] sticky top-0 z-30 bg-white border-b border-[#E2E4E8] px-4 py-2.5 flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-2.5">
+      {/* Top Header Bar - Responsive so nothing ever clips on mobile */}
+      <header className="pt-[env(safe-area-inset-top,0px)] sticky top-0 z-30 bg-white border-b border-[#E2E4E8] px-3 sm:px-4 py-2 flex items-center justify-between gap-1.5 shadow-xs overflow-hidden">
+        <div className="flex items-center gap-2 min-w-0 shrink">
           <img
             src="/mezbaan-logo.png"
             alt="Mezbaan"
-            className="w-8 h-8 rounded-lg object-contain bg-[#1E1E24] p-1"
+            className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain bg-[#1E1E24] p-1 shrink-0"
             onError={(e) => {
               (e.target as HTMLElement).style.display = 'none';
             }}
           />
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-bold text-[#1E1E24] text-base leading-tight tracking-tight">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h1 className="font-bold text-[#1E1E24] text-sm sm:text-base leading-tight tracking-tight truncate">
                 MEZBAAN
               </h1>
-              <span className="text-[10px] uppercase font-bold bg-[#FF6B35]/10 text-[#FF6B35] px-1.5 py-0.5 rounded-sm">
+              <span className="hidden sm:inline-block text-[10px] uppercase font-bold bg-[#FF6B35]/10 text-[#FF6B35] px-1.5 py-0.5 rounded-sm">
                 POS
               </span>
             </div>
-            <p className="text-[11px] text-[#6B6B75] hidden sm:block">
+            <p className="text-[11px] text-[#6B6B75] hidden md:block">
               Fast Food & Quick Service
             </p>
           </div>
         </div>
 
-        {/* Top Right: Printer Status, Staff badge, & Settings */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* Top Right: Compact Printer Status, Staff badge, & Settings */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Bluetooth Printer Status & Quick Connect Button */}
           <button
             type="button"
@@ -74,19 +74,16 @@ export const Navigation: React.FC<NavigationProps> = ({
                 ? `Bluetooth Printer: ${activePrinter.name} (${activePrinter.paperWidth === 'MM58' ? '58mm' : '80mm'})`
                 : 'Connect Bluetooth Thermal Printer'
             }
-            className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F8F9FA] border border-[#E2E4E8] hover:border-neutral-400 text-xs font-semibold text-[#1E1E24] transition-all hover:bg-neutral-100 active:scale-95"
+            className="relative flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#F8F9FA] border border-[#E2E4E8] hover:border-neutral-400 text-xs font-semibold text-[#1E1E24] transition-all active:scale-95"
           >
             <div className="relative flex items-center justify-center">
-              <Printer className="w-4 h-4 text-[#1E1E24]" />
+              <Printer className="w-3.5 h-3.5 text-[#1E1E24]" />
               <span
                 className={`absolute -top-1 -right-1 w-2 h-2 rounded-full border border-white ${
                   activePrinter?.isConnected ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
             </div>
-            <span className="hidden md:inline text-[11px] text-[#6B6B75] font-normal truncate max-w-[110px]">
-              {activePrinter ? activePrinter.name.split(' ')[0] : 'Printer'}
-            </span>
             <span className="text-[10px] bg-neutral-200 text-[#1E1E24] px-1 py-0.2 rounded-xs font-bold">
               {activePrinter?.paperWidth === 'MM80' ? '80mm' : '58mm'}
             </span>
@@ -96,14 +93,10 @@ export const Navigation: React.FC<NavigationProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('STAFF')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F8F9FA] border border-[#E2E4E8] text-xs hover:border-neutral-400 transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#F8F9FA] border border-[#E2E4E8] text-xs hover:border-neutral-400 transition-colors max-w-[115px] sm:max-w-none"
           >
-            <CircleDot className="w-3 h-3 text-emerald-600" />
-            <span className="text-[#6B6B75] hidden sm:inline">Cashier:</span>
-            <span className="font-semibold text-[#1E1E24]">{currentStaff.name}</span>
-            <span className="text-[10px] text-[#6B6B75] bg-neutral-200 px-1 rounded-sm ml-0.5">
-              {currentStaff.role}
-            </span>
+            <CircleDot className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+            <span className="font-semibold text-[#1E1E24] truncate">{currentStaff.name}</span>
           </button>
 
           {/* Settings shortcut button */}
@@ -111,10 +104,10 @@ export const Navigation: React.FC<NavigationProps> = ({
             type="button"
             onClick={() => onNavigate('SETTINGS')}
             title="POS Settings"
-            className={`p-2 rounded-xl border transition-all ${
+            className={`p-1.5 sm:p-2 rounded-xl border transition-all shrink-0 ${
               currentScreen === 'SETTINGS'
                 ? 'bg-[#1E1E24] text-white border-[#1E1E24]'
-                : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:text-[#1E1E24] hover:bg-neutral-100'
+                : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:text-[#1E1E24]'
             }`}
           >
             <SettingsIcon className="w-4 h-4" />

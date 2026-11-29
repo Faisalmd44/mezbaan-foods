@@ -1,3 +1,4 @@
+import { addCustomerKhataTx, loadCustomerKhata } from '../utils/customerKhata';
 import { addStaffKhataEntry } from '../utils/staffKhata';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Category, MenuItem, CartLine, PaymentMode, ViewMode, Staff, ReceiptData } from '../types';
@@ -57,6 +58,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('CASH');
   const [khataStaffId, setKhataStaffId] = useState<number>(() => staffList[0]?.id || 1);
   const [khataToast, setKhataToast] = useState<string | null>(null);
+  const [custKhataName, setCustKhataName] = useState<string>('');
+  const [custKhataPhone, setCustKhataPhone] = useState<string>('');
   const [cashReceivedText, setCashReceivedText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -213,6 +216,22 @@ export const PosScreen: React.FC<PosScreenProps> = ({
 
   const handlePlaceOrder = () => {
     if (!canPlaceOrder || isProcessing) return;
+    if (paymentMode === 'CUSTOMER_KHATA') {
+      const cName = (custKhataName.trim() || customerName.trim());
+      if (!cName) {
+        alert('Please enter Customer Name for Udhaar / Khata!');
+        return;
+      }
+      const itemsSummary = cartLines.map((l) => `${l.name} x${l.quantity}`).join(', ');
+      addCustomerKhataTx(cName, 'UDHAAR', total, itemsSummary, custKhataPhone);
+      handleClearCart();
+      setCustKhataName('');
+      setCustKhataPhone('');
+      setIsCheckoutOpen(false);
+      setKhataToast(`₹${formatPrice(total)} Udhaar added to ${cName}'s Khata!`);
+      setTimeout(() => setKhataToast(null), 3500);
+      return;
+    }
     if (paymentMode === 'STAFF_KHATA') {
       const targetStaff = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
       if (!targetStaff) return;
@@ -830,8 +849,8 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                 <label className="block text-xs font-bold text-[#1E1E24] uppercase tracking-wider mb-2">
                   Payment Mode
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['CASH', 'UPI', 'OTHER', 'STAFF_KHATA'] as PaymentMode[]).map((mode) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(['CASH', 'UPI', 'OTHER', 'CUSTOMER_KHATA', 'STAFF_KHATA'] as PaymentMode[]).map((mode) => (
                     <button
                       key={mode}
                       type="button"
@@ -845,11 +864,43 @@ export const PosScreen: React.FC<PosScreenProps> = ({
                           : 'bg-[#F8F9FA] text-[#6B6B75] border border-[#E2E4E8] hover:border-neutral-400'
                       }`}
                     >
-                      {mode === 'STAFF_KHATA' ? 'STAFF KHATA' : mode}
+                      {mode === 'STAFF_KHATA' ? 'STAFF KHATA' : mode === 'CUSTOMER_KHATA' ? 'CUSTOMER KHATA' : mode}
                     </button>
                   ))}
                 </div>
               </div>
+
+              {/* Customer Khata (Udhaar) Form */}
+              {paymentMode === 'CUSTOMER_KHATA' && (
+                <div className="space-y-2.5 bg-amber-50/90 p-3.5 rounded-xl border border-amber-200">
+                  <label className="block text-xs font-bold text-[#1E1E24]">
+                    Customer Name (Udhaar / Balance Khata) *
+                  </label>
+                  <input
+                    type="text"
+                    list="existing-khata-customers"
+                    value={custKhataName}
+                    onChange={(e) => setCustKhataName(e.target.value)}
+                    placeholder="Enter or select customer name..."
+                    className="w-full px-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                  />
+                  <datalist id="existing-khata-customers">
+                    {Array.from(new Set(loadCustomerKhata().map((c) => c.customerName))).map((cn) => (
+                      <option key={cn} value={cn} />
+                    ))}
+                  </datalist>
+                  <input
+                    type="tel"
+                    value={custKhataPhone}
+                    onChange={(e) => setCustKhataPhone(e.target.value)}
+                    placeholder="Mobile Number (optional)"
+                    className="w-full px-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                  />
+                  <p className="text-[11px] text-[#6B6B75]">
+                    ₹{formatPrice(total)} will be added to this customer's pending balance in Sales &gt; Customer Khata.
+                  </p>
+                </div>
+              )}
 
               {/* Staff Khata Selector */}
               {paymentMode === 'STAFF_KHATA' && (

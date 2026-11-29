@@ -1,3 +1,11 @@
+import {
+  loadCustomerKhata,
+  addCustomerKhataTx,
+  deleteCustomerKhataTx,
+  clearCustomerAccount,
+  getTodayStr,
+  CustomerKhataTx
+} from '../utils/customerKhata';
 import React, { useMemo, useState } from 'react';
 import { BillWithItems, ReceiptData, PaymentMode } from '../types';
 import { formatPrice, formatTime } from '../utils/format';
@@ -55,6 +63,17 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentMode>('ALL');
+  const [salesMainTab, setSalesMainTab] = useState<'BILLS' | 'CUSTOMER_KHATA'>('BILLS');
+  const [custTxs, setCustTxs] = useState<CustomerKhataTx[]>(() => loadCustomerKhata());
+  const [khataSearch, setKhataSearch] = useState<string>('');
+  const [expandedCustKey, setExpandedCustKey] = useState<string | null>(null);
+  const [showCustModal, setShowCustModal] = useState<boolean>(false);
+  const [modalTxType, setModalTxType] = useState<'UDHAAR' | 'PAYMENT'>('PAYMENT');
+  const [modalCustName, setModalCustName] = useState<string>('');
+  const [modalCustPhone, setModalCustPhone] = useState<string>('');
+  const [modalAmount, setModalAmount] = useState<string>('');
+  const [modalNote, setModalNote] = useState<string>('');
+  const [modalDate, setModalDate] = useState<string>(() => getTodayStr());
 
   // Helper to get local date key "YYYY-MM-DD"
   const getDateKey = (timestamp: number | Date) => {
@@ -307,6 +326,357 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             Weekly revenue trends, daily breakdown, and transaction ledger
           </p>
         </div>
+
+        {/* Switch between Regular Sales and Customer Khata (Udhaar) */}
+        <div className="grid grid-cols-2 gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mt-3 mb-2">
+          <button
+            type="button"
+            onClick={() => setSalesMainTab('BILLS')}
+            className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              salesMainTab === 'BILLS'
+                ? 'bg-[#1E1E24] text-white shadow-2xs'
+                : 'text-[#6B6B75] hover:text-[#1E1E24]'
+            }`}
+          >
+            Sales & Bills
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCustTxs(loadCustomerKhata());
+              setSalesMainTab('CUSTOMER_KHATA');
+            }}
+            className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              salesMainTab === 'CUSTOMER_KHATA'
+                ? 'bg-[#FF6B35] text-white shadow-2xs'
+                : 'text-[#6B6B75] hover:text-[#1E1E24]'
+            }`}
+          >
+            📒 Customer Khata (Udhaar)
+          </button>
+        </div>
+
+        {salesMainTab === 'CUSTOMER_KHATA' && (() => {
+          // Group transactions by customerName (case-insensitive)
+          const grouped = new Map<string, {
+            displayName: string;
+            phone: string;
+            totalUdhaar: number;
+            totalPaid: number;
+            balance: number;
+            txs: CustomerKhataTx[];
+          }>();
+
+          for (const tx of custTxs) {
+            const key = tx.customerName.trim().toLowerCase();
+            const existing = grouped.get(key) || {
+              displayName: tx.customerName.trim(),
+              phone: tx.phone || '',
+              totalUdhaar: 0,
+              totalPaid: 0,
+              balance: 0,
+              txs: []
+            };
+            if (tx.phone && !existing.phone) existing.phone = tx.phone;
+            existing.txs.push(tx);
+            if (tx.type === 'UDHAAR') existing.totalUdhaar += tx.amount;
+            else existing.totalPaid += tx.amount;
+            existing.balance = existing.totalUdhaar - existing.totalPaid;
+            grouped.set(key, existing);
+          }
+
+          const customerAccounts = Array.from(grouped.entries())
+            .map(([key, val]) => ({ key, ...val }))
+            .filter((c) => !khataSearch.trim() || c.displayName.toLowerCase().includes(khataSearch.trim().toLowerCase()) || c.phone.includes(khataSearch.trim()))
+            .sort((a, b) => b.balance - a.balance);
+
+          const totalMarketBalance = customerAccounts.reduce((acc, c) => acc + Math.max(0, c.balance), 0);
+
+          return (
+            <div className="space-y-4 mt-3">
+              {/* Total Udhaar Summary + Add Button */}
+              <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs text-[#6B6B75] font-medium block">Total Customer Balance Due (Udhaar)</span>
+                  <span className="text-2xl font-extrabold text-[#FF6B35]">₹{formatPrice(totalMarketBalance)}</span>
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalTxType('UDHAAR');
+                      setModalCustName('');
+                      setModalCustPhone('');
+                      setModalAmount('');
+                      setModalNote('');
+                      setModalDate(getTodayStr());
+                      setShowCustModal(true);
+                    }}
+                    className="py-2 px-3 bg-[#1E1E24] text-white rounded-xl text-xs font-bold"
+                  >
+                    + Add Udhaar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalTxType('PAYMENT');
+                      setModalCustName('');
+                      setModalCustPhone('');
+                      setModalAmount('');
+                      setModalNote('Cash Jama');
+                      setModalDate(getTodayStr());
+                      setShowCustModal(true);
+                    }}
+                    className="py-2 px-3 bg-emerald-600 text-white rounded-xl text-xs font-bold"
+                  >
+                    + Jama / Payment
+                  </button>
+                </div>
+              </div>
+
+              {/* Search Customer */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={khataSearch}
+                  onChange={(e) => setKhataSearch(e.target.value)}
+                  placeholder="Search customer name or phone..."
+                  className="w-full pl-9 pr-3 py-2.5 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                />
+              </div>
+
+              {/* Customer List */}
+              {customerAccounts.length === 0 ? (
+                <div className="bg-white rounded-2xl border border-[#E2E4E8] p-8 text-center">
+                  <p className="font-bold text-sm text-[#1E1E24]">No Customer Khata records yet</p>
+                  <p className="text-xs text-[#6B6B75] mt-1">
+                    Select "CUSTOMER KHATA" during Billing checkout or click "+ Add Udhaar" above.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {customerAccounts.map((cust) => {
+                    const isExp = expandedCustKey === cust.key;
+                    return (
+                      <div key={cust.key} className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-2xs">
+                        <div
+                          onClick={() => setExpandedCustKey(isExp ? null : cust.key)}
+                          className="flex items-center justify-between cursor-pointer"
+                        >
+                          <div>
+                            <h4 className="font-bold text-sm text-[#1E1E24]">{cust.displayName}</h4>
+                            {cust.phone && <span className="text-[11px] text-[#6B6B75] block">📞 {cust.phone}</span>}
+                            <span className="text-[11px] text-[#6B6B75] block mt-0.5">
+                              Total Udhaar: ₹{formatPrice(cust.totalUdhaar)} • Paid: ₹{formatPrice(cust.totalPaid)}
+                            </span>
+                          </div>
+
+                          <div className="text-right">
+                            <span className="text-[10px] text-[#6B6B75] block">Balance Due</span>
+                            <span className={`text-base font-extrabold ${cust.balance > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                              ₹{formatPrice(cust.balance)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-[#E2E4E8]/70">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalTxType('PAYMENT');
+                              setModalCustName(cust.displayName);
+                              setModalCustPhone(cust.phone);
+                              setModalAmount(cust.balance > 0 ? cust.balance.toString() : '');
+                              setModalNote('Balance Payment Received');
+                              setModalDate(getTodayStr());
+                              setShowCustModal(true);
+                            }}
+                            className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          >
+                            + Receive Payment
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalTxType('UDHAAR');
+                              setModalCustName(cust.displayName);
+                              setModalCustPhone(cust.phone);
+                              setModalAmount('');
+                              setModalNote('');
+                              setModalDate(getTodayStr());
+                              setShowCustModal(true);
+                            }}
+                            className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200"
+                          >
+                            + Add Udhaar
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setExpandedCustKey(isExp ? null : cust.key)}
+                            className="ml-auto text-[11px] font-semibold text-[#6B6B75]"
+                          >
+                            {isExp ? 'Hide ▲' : `History (${cust.txs.length}) ▼`}
+                          </button>
+                        </div>
+
+                        {isExp && (
+                          <div className="mt-3 pt-2.5 border-t border-[#E2E4E8] space-y-2">
+                            {cust.txs.map((tx) => (
+                              <div key={tx.id} className="flex items-center justify-between text-xs bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8]">
+                                <div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${tx.type === 'UDHAAR' ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                                      {tx.type === 'UDHAAR' ? 'UDHAAR' : 'JAMA'}
+                                    </span>
+                                    <span className="font-semibold text-[#1E1E24]">{tx.description}</span>
+                                  </div>
+                                  <span className="text-[10px] text-[#6B6B75] block mt-0.5">{tx.dateStr}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className={`font-bold ${tx.type === 'UDHAAR' ? 'text-red-600' : 'text-emerald-600'}`}>
+                                    {tx.type === 'UDHAAR' ? '+' : '-'}₹{formatPrice(tx.amount)}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      deleteCustomerKhataTx(tx.id);
+                                      setCustTxs(loadCustomerKhata());
+                                    }}
+                                    className="text-red-500 p-1"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Clear all Khata history for ${cust.displayName}?`)) {
+                                  clearCustomerAccount(cust.displayName);
+                                  setCustTxs(loadCustomerKhata());
+                                }
+                              }}
+                              className="w-full py-2 rounded-xl border border-[#E2E4E8] text-xs font-bold text-[#6B6B75] hover:text-red-600"
+                            >
+                              Delete Customer Khata Record
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Add Udhaar / Receive Payment Modal */}
+              {showCustModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+                  <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden p-4 space-y-3">
+                    <div className="flex items-center justify-between border-b border-[#E2E4E8] pb-2.5">
+                      <h3 className="font-bold text-base text-[#1E1E24]">
+                        {modalTxType === 'PAYMENT' ? 'Receive Customer Payment' : 'Add Customer Udhaar'}
+                      </h3>
+                      <button type="button" onClick={() => setShowCustModal(false)} className="text-neutral-400">✕</button>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const amt = parseFloat(modalAmount);
+                        if (!modalCustName.trim() || isNaN(amt) || amt <= 0) return;
+                        addCustomerKhataTx(
+                          modalCustName.trim(),
+                          modalTxType,
+                          amt,
+                          modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar'),
+                          modalCustPhone,
+                          modalDate
+                        );
+                        setCustTxs(loadCustomerKhata());
+                        setShowCustModal(false);
+                      }}
+                      className="space-y-3"
+                    >
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Customer Name *</label>
+                        <input
+                          type="text"
+                          required
+                          value={modalCustName}
+                          onChange={(e) => setModalCustName(e.target.value)}
+                          placeholder="e.g. Sameer"
+                          className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Phone (Optional)</label>
+                        <input
+                          type="tel"
+                          value={modalCustPhone}
+                          onChange={(e) => setModalCustPhone(e.target.value)}
+                          placeholder="98XXXXXXXX"
+                          className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Amount (₹) *</label>
+                        <input
+                          type="number"
+                          step="any"
+                          required
+                          value={modalAmount}
+                          onChange={(e) => setModalAmount(e.target.value)}
+                          placeholder="e.g. 250"
+                          className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date</label>
+                        <input
+                          type="date"
+                          value={modalDate}
+                          onChange={(e) => e.target.value && setModalDate(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Note / Items</label>
+                        <input
+                          type="text"
+                          value={modalNote}
+                          onChange={(e) => setModalNote(e.target.value)}
+                          placeholder="e.g. 2 Zinger Burger / Cash Jama"
+                          className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                        />
+                      </div>
+
+                      <div className="flex gap-2 pt-2">
+                        <button type="button" onClick={() => setShowCustModal(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
+                          Cancel
+                        </button>
+                        <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
+                          Save Entry
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
+        {salesMainTab === 'BILLS' && (<>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8]">
           {(
@@ -682,6 +1052,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </div>
         )}
       </div>
+    </>)}
     </div>
   );
 };
