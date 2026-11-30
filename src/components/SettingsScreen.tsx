@@ -46,8 +46,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem("mezbaan_dark_mode") === "true");
-  const handleToggleDarkMode = () => { const next = !darkMode; setDarkMode(next); localStorage.setItem("mezbaan_dark_mode", String(next)); document.documentElement.classList.toggle("dark", next); showFeedback(next ? "Dark Mode enabled" : "Light Mode enabled"); };
   const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('mezbaan_dark_mode') === 'true');
 
   const handleToggleDarkMode = () => {
