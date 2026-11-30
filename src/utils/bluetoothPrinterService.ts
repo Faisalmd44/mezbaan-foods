@@ -249,8 +249,15 @@ class BluetoothPrinterService {
     addLine(doubleSep);
 
     addBytes(0x1B, 0x61, 0x00);
-    addLine(formatCols(`Bill No: ${receipt.billNumber}`, formatDateTime(receipt.timestampMillis)));
-    addLine(formatCols(`Cashier: ${receipt.staffName}`, `Mode: ${receipt.paymentMode}`));
+    if (is58) {
+      addLine(formatCols('Bill No:', receipt.billNumber));
+      addLine(formatCols('Date:', formatDateTime(receipt.timestampMillis)));
+      addLine(formatCols('Cashier:', receipt.staffName));
+      addLine(formatCols('Mode:', receipt.paymentMode));
+    } else {
+      addLine(formatCols(`Bill No: ${receipt.billNumber}`, formatDateTime(receipt.timestampMillis)));
+      addLine(formatCols(`Cashier: ${receipt.staffName}`, `Mode: ${receipt.paymentMode}`));
+    }
     if (receipt.customerName) {
       addLine(`Customer: ${receipt.customerName}`);
     }
@@ -258,7 +265,7 @@ class BluetoothPrinterService {
 
     addBytes(0x1B, 0x45, 0x01);
     if (is58) {
-      addLine(formatCols('Item (Qty)', 'Amount'));
+      addLine(formatCols('Item / Qty x Rate', 'Total'));
     } else {
       const colHead = 'Item'.padEnd(24) + 'Qty'.padEnd(6) + 'Rate'.padEnd(8) + 'Amount'.padStart(10);
       addLine(colHead);
@@ -269,8 +276,21 @@ class BluetoothPrinterService {
     receipt.lines.forEach(item => {
       const priceStr = `Rs.${formatPrice(item.lineTotal)}`;
       if (is58) {
-        const title = `${item.name} x${item.qty}`;
-        addLine(formatCols(title, priceStr));
+        // Print full item name wrapped cleanly across 32-char lines
+        const words = item.name.split(' ');
+        let currentLine = '';
+        words.forEach(word => {
+          if (!currentLine) {
+            currentLine = word;
+          } else if ((currentLine + ' ' + word).length <= cols) {
+            currentLine += ' ' + word;
+          } else {
+            addLine(currentLine);
+            currentLine = word;
+          }
+        });
+        if (currentLine) addLine(currentLine);
+        addLine(formatCols(`  ${item.qty} x Rs.${formatPrice(item.unitPrice)}`, priceStr));
       } else {
         const itemCol = item.name.substring(0, 22).padEnd(24);
         const qtyCol = item.qty.toString().padEnd(6);

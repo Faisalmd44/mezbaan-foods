@@ -56,22 +56,44 @@ export const ReceiptView: React.FC<ReceiptViewProps> = ({
 
       {/* Line Items Table */}
       <div className="py-2 border-b border-dashed border-neutral-400">
-        <div className="flex justify-between font-bold text-[10px] pb-1 border-b border-neutral-300 text-neutral-600 uppercase">
-          <span className="flex-1">Item</span>
-          <span className="w-8 text-center">Qty</span>
-          <span className="w-14 text-right">Price</span>
-          <span className="w-16 text-right">Total</span>
-        </div>
-        <div className="pt-1.5 space-y-1">
-          {receipt.lines.map((line, idx) => (
-            <div key={idx} className="flex justify-between items-start text-[11px]">
-              <span className="flex-1 pr-1 truncate font-medium">{line.name}</span>
-              <span className="w-8 text-center text-neutral-600">{line.qty}</span>
-              <span className="w-14 text-right text-neutral-600">{formatPrice(line.unitPrice)}</span>
-              <span className="w-16 text-right font-semibold">{formatPrice(line.lineTotal)}</span>
+        {is58mm ? (
+          <>
+            <div className="flex justify-between font-bold text-[10px] pb-1 border-b border-neutral-300 text-neutral-600 uppercase">
+              <span>Item / Qty x Rate</span>
+              <span>Total</span>
             </div>
-          ))}
-        </div>
+            <div className="pt-1.5 space-y-1.5">
+              {receipt.lines.map((line, idx) => (
+                <div key={idx} className="text-[11px] leading-snug">
+                  <div className="font-semibold text-[#111] break-words">{line.name}</div>
+                  <div className="flex justify-between text-[10px] text-neutral-600 pl-1">
+                    <span>{line.qty} x ₹{formatPrice(line.unitPrice)}</span>
+                    <span className="font-bold text-[#111]">₹{formatPrice(line.lineTotal)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex justify-between font-bold text-[10px] pb-1 border-b border-neutral-300 text-neutral-600 uppercase">
+              <span className="flex-1">Item</span>
+              <span className="w-8 text-center">Qty</span>
+              <span className="w-14 text-right">Price</span>
+              <span className="w-16 text-right">Total</span>
+            </div>
+            <div className="pt-1.5 space-y-1">
+              {receipt.lines.map((line, idx) => (
+                <div key={idx} className="flex justify-between items-start text-[11px]">
+                  <span className="flex-1 pr-1 font-medium break-words">{line.name}</span>
+                  <span className="w-8 text-center text-neutral-600">{line.qty}</span>
+                  <span className="w-14 text-right text-neutral-600">{formatPrice(line.unitPrice)}</span>
+                  <span className="w-16 text-right font-semibold">{formatPrice(line.lineTotal)}</span>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {/* Totals Calculation */}
