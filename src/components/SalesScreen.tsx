@@ -709,6 +709,275 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
         })()}
 
       </div>
+        {salesMainTab === 'DAILY_PURCHASE' && (() => {
+          const dayMap = purchaseLedger[purchaseDate] || {};
+
+          const updateEntry = (item: PurchaseCatalogItem, nextQty: number, nextRate?: number) => {
+            const cleanQty = Math.max(0, Number.isFinite(nextQty) ? nextQty : 0);
+            const currentRate = nextRate !== undefined
+              ? (Number.isFinite(nextRate) ? Math.max(0, nextRate) : 0)
+              : (dayMap[item.id]?.rate !== undefined ? dayMap[item.id].rate : item.defaultRate);
+
+            const updatedDay = { ...dayMap };
+            if (cleanQty === 0 && nextRate === undefined) {
+              delete updatedDay[item.id];
+            } else {
+              updatedDay[item.id] = { itemId: item.id, qty: cleanQty, rate: currentRate };
+            }
+
+            const updatedLedger = { ...purchaseLedger, [purchaseDate]: updatedDay };
+            setPurchaseLedger(updatedLedger);
+            savePurchaseLedger(updatedLedger);
+
+            if (nextRate !== undefined && nextRate >= 0) {
+              const updatedCat = purchaseCatalog.map((c) =>
+                c.id === item.id ? { ...c, defaultRate: nextRate } : c
+              );
+              setPurchaseCatalog(updatedCat);
+              savePurchaseCatalog(updatedCat);
+            }
+          };
+
+          const totalDayPurchase = purchaseCatalog.reduce((sum, item) => {
+            const entry = dayMap[item.id];
+            if (!entry || entry.qty <= 0) return sum;
+            const rate = entry.rate !== undefined ? entry.rate : item.defaultRate;
+            return sum + entry.qty * rate;
+          }, 0);
+
+          const purchasedCount = purchaseCatalog.filter((item) => (dayMap[item.id]?.qty || 0) > 0).length;
+
+          const daySalesTotal = bills
+            .filter((b) => {
+              const d = new Date(b.timestamp);
+              const ds = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+              return ds === purchaseDate;
+            })
+            .reduce((acc, b) => acc + b.totalAmount, 0);
+
+          const visibleItems = purchaseCatalog.filter((item) => {
+            const matchesSearch = !purchaseSearch.trim() || item.name.toLowerCase().includes(purchaseSearch.trim().toLowerCase());
+            const matchesOnly = !onlyPurchasedFilter || (dayMap[item.id]?.qty || 0) > 0;
+            return matchesSearch && matchesOnly;
+          });
+
+          return (
+            <div className="space-y-3 mt-3">
+              {/* Top Date + Total Kharcha Summary Card */}
+              <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-semibold text-[#6B6B75] block">Purchase Date</span>
+                    <input
+                      type="date"
+                      value={purchaseDate}
+                      onChange={(e) => e.target.value && setPurchaseDate(e.target.value)}
+                      className="mt-1 px-2.5 py-1.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                    />
+                  </div>
+
+                  <div className="text-right">
+                    <span className="text-[11px] font-semibold text-[#6B6B75] block">
+                      Total Purchase ({purchasedCount} items)
+                    </span>
+                    <span className="text-2xl font-extrabold text-[#FF6B35]">
+                      ₹{formatPrice(totalDayPurchase)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2.5 border-t border-[#E2E4E8]/70 text-xs">
+                  <span className="text-[#6B6B75]">
+                    Day Sales: <strong className="text-[#1E1E24]">₹{formatPrice(daySalesTotal)}</strong>
+                  </span>
+                  <span className={daySalesTotal - totalDayPurchase >= 0 ? 'text-emerald-600 font-bold' : 'text-red-600 font-bold'}>
+                    Net: ₹{formatPrice(daySalesTotal - totalDayPurchase)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Search, Filter & Add New Row Controls */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={purchaseSearch}
+                    onChange={(e) => setPurchaseSearch(e.target.value)}
+                    placeholder="Search raw item..."
+                    className="w-full pl-8 pr-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setOnlyPurchasedFilter(!onlyPurchasedFilter)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                    onlyPurchasedFilter
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white text-[#1E1E24] border-[#E2E4E8]'
+                  }`}
+                >
+                  {onlyPurchasedFilter ? `✓ Purchased (${purchasedCount})` : 'Only Purchased'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAddPurchaseRow(!showAddPurchaseRow)}
+                  className="px-3 py-2 rounded-xl bg-[#1E1E24] text-white text-xs font-bold"
+                >
+                  + Add Row
+                </button>
+              </div>
+
+              {/* Add New Item Row Form */}
+              {showAddPurchaseRow && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!newRowName.trim()) return;
+                    const rateNum = parseFloat(newRowRate);
+                    const newItem: PurchaseCatalogItem = {
+                      id: 'p_custom_' + Date.now(),
+                      name: newRowName.trim(),
+                      unitHint: newRowUnit.trim() || 'pack',
+                      defaultRate: !isNaN(rateNum) && rateNum >= 0 ? rateNum : 0
+                    };
+                    const updated = [...purchaseCatalog, newItem];
+                    setPurchaseCatalog(updated);
+                    savePurchaseCatalog(updated);
+                    setNewRowName('');
+                    setNewRowUnit('pack');
+                    setNewRowRate('');
+                    setShowAddPurchaseRow(false);
+                  }}
+                  className="bg-white rounded-2xl border border-[#E2E4E8] p-3.5 shadow-xs space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#1E1E24]">+ Add New Purchase Item Row</span>
+                    <button type="button" onClick={() => setShowAddPurchaseRow(false)} className="text-xs text-[#6B6B75]">✕</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="text"
+                      required
+                      value={newRowName}
+                      onChange={(e) => setNewRowName(e.target.value)}
+                      placeholder="Item name (e.g. Paneer 1kg)"
+                      className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                    />
+                    <input
+                      type="text"
+                      value={newRowUnit}
+                      onChange={(e) => setNewRowUnit(e.target.value)}
+                      placeholder="Unit (e.g. kg / pack)"
+                      className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                    />
+                    <input
+                      type="number"
+                      step="any"
+                      value={newRowRate}
+                      onChange={(e) => setNewRowRate(e.target.value)}
+                      placeholder="Price ₹ (optional)"
+                      className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                    />
+                  </div>
+                  <button type="submit" className="w-full py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+                    Save New Item Row
+                  </button>
+                </form>
+              )}
+
+              {/* Purchase Items Table / Sheet */}
+              <div className="bg-white rounded-2xl border border-[#E2E4E8] overflow-hidden shadow-xs">
+                <div className="grid grid-cols-12 gap-1 px-3 py-2 bg-[#F8F9FA] border-b border-[#E2E4E8] text-[10px] font-bold uppercase text-[#6B6B75]">
+                  <div className="col-span-5">Item</div>
+                  <div className="col-span-3 text-center">Rate (₹)</div>
+                  <div className="col-span-2 text-center">Qty</div>
+                  <div className="col-span-2 text-right">Total</div>
+                </div>
+
+                <div className="divide-y divide-[#E2E4E8]/70">
+                  {visibleItems.map((item) => {
+                    const entry = dayMap[item.id];
+                    const qty = entry?.qty || 0;
+                    const rate = entry?.rate !== undefined ? entry.rate : item.defaultRate;
+                    const rowTotal = qty * rate;
+
+                    return (
+                      <div
+                        key={item.id}
+                        className={`grid grid-cols-12 gap-1.5 items-center px-3 py-2.5 text-xs ${
+                          qty > 0 ? 'bg-emerald-500/10' : ''
+                        }`}
+                      >
+                        <div className="col-span-5 pr-1">
+                          <div className="font-bold text-[#1E1E24] leading-snug">{item.name}</div>
+                          <div className="text-[10px] text-[#6B6B75]">{item.unitHint}</div>
+                        </div>
+
+                        <div className="col-span-3">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={rate === 0 && entry?.rate === undefined ? '' : rate}
+                            placeholder="₹0"
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                              updateEntry(item, qty, isNaN(val) ? 0 : val);
+                            }}
+                            className="w-full px-1.5 py-1.5 text-center bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg text-xs font-bold text-[#1E1E24]"
+                          />
+                        </div>
+
+                        <div className="col-span-2">
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            value={qty === 0 ? '' : qty}
+                            placeholder="0"
+                            onChange={(e) => {
+                              const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                              updateEntry(item, isNaN(val) ? 0 : val);
+                            }}
+                            className={`w-full px-1 py-1.5 text-center border rounded-lg text-xs font-extrabold ${
+                              qty > 0
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8]'
+                            }`}
+                          />
+                        </div>
+
+                        <div className="col-span-2 text-right font-extrabold text-[#1E1E24]">
+                          {rowTotal > 0 ? `₹${formatPrice(rowTotal)}` : '—'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Bottom Grand Total Footer */}
+                <div className="px-4 py-3 bg-[#F8F9FA] border-t border-[#E2E4E8] flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPurchaseRow(true)}
+                    className="text-xs font-bold text-[#FF6B35]"
+                  >
+                    + Add New Item Row
+                  </button>
+                  <div className="text-right">
+                    <span className="text-[11px] text-[#6B6B75] mr-2">Day Total:</span>
+                    <span className="text-base font-extrabold text-[#1E1E24]">₹{formatPrice(totalDayPurchase)}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+
 
       {salesMainTab === 'BILLS' && (<>
 
