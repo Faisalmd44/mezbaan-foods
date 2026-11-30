@@ -72,3 +72,52 @@ html, body {
 nav.fixed {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* Night / Dark Mode Theme */
+html.dark,
+html.dark body {
+  background-color: #0F1115 !important;
+  color: #F3F4F6 !important;
+  color-scheme: dark;
+}
+
+html.dark .bg-white:not(#thermal-receipt):not(#thermal-receipt *) {
+  background-color: #1A1D24 !important;
+}
+
+html.dark .bg-\[\#F8F9FA\]:not(#thermal-receipt):not(#thermal-receipt *),
+html.dark .bg-\[\#F4F5F7\]:not(#thermal-receipt):not(#thermal-receipt *) {
+  background-color: #12151C !important;
+}
+
+html.dark .border-\[\#E2E4E8\]:not(#thermal-receipt):not(#thermal-receipt *) {
+  border-color: #2A2E39 !important;
+}
+
+html.dark .text-\[\#1E1E24\]:not(#thermal-receipt):not(#thermal-receipt *) {
+  color: #F3F4F6 !important;
+}
+
+html.dark .text-\[\#6B6B75\]:not(#thermal-receipt):not(#thermal-receipt *) {
+  color: #9CA3AF !important;
+}
+
+html.dark .bg-neutral-100:not(#thermal-receipt):not(#thermal-receipt *),
+html.dark .bg-neutral-200:not(#thermal-receipt):not(#thermal-receipt *) {
+  background-color: #262A34 !important;
+  color: #E5E7EB !important;
+}
+
+html.dark input:not(#thermal-receipt *),
+html.dark select:not(#thermal-receipt *),
+html.dark textarea:not(#thermal-receipt *) {
+  background-color: #12151C !important;
+  color: #F3F4F6 !important;
+  border-color: #2E3340 !important;
+}
+
+html.dark header,
+html.dark nav.fixed {
+  background-color: #161920 !important;
+  border-color: #2A2E39 !important;
+}

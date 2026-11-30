@@ -8,7 +8,9 @@ import {
   RotateCcw,
   Info,
   ShieldCheck,
-  Check
+  Check,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { exportAppDataJSON, importAppDataJSON,
   getLowStockThreshold,
@@ -44,6 +46,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
+  const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('mezbaan_dark_mode') === 'true');
+
+  const handleToggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    localStorage.setItem('mezbaan_dark_mode', String(next));
+    if (next) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    showFeedback(next ? 'Dark Mode enabled for night shift' : 'Light Mode enabled');
+  };
 
   const printerState = bluetoothPrinterService.getState();
 
@@ -145,6 +160,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <span className="font-semibold">{savedFeedback}</span>
         </div>
       )}
+
+      {/* Appearance / Night Mode Card */}
+      <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-[#FF6B35]/10 text-[#FF6B35] flex items-center justify-center shrink-0">
+            {darkMode ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+          </div>
+          <div>
+            <h3 className="font-bold text-sm text-[#1E1E24]">Dark Mode (Night Theme)</h3>
+            <p className="text-xs text-[#6B6B75]">
+              Comfortable dark screen for late-night operations
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleToggleDarkMode}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
+            darkMode
+              ? 'bg-[#FF6B35] text-white shadow-xs'
+              : 'bg-[#1E1E24] text-white'
+          }`}
+        >
+          {darkMode ? '🌙 ON' : '☀️ OFF'}
+        </button>
+      </div>
+
+
 
       <div className="space-y-4">
         <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 sm:p-5 shadow-xs">

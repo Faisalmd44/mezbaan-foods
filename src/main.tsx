@@ -1,3 +1,6 @@
+if (localStorage.getItem('mezbaan_dark_mode') === 'true') {
+  document.documentElement.classList.add('dark');
+}
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
