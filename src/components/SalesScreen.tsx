@@ -1,4 +1,12 @@
 import {
+  loadPurchaseCatalog,
+  savePurchaseCatalog,
+  loadPurchaseLedger,
+  savePurchaseLedger,
+  PurchaseCatalogItem,
+  DailyPurchaseLedger
+} from '../utils/dailyPurchase';
+import {
   loadCustomerKhata,
   addCustomerKhataTx,
   deleteCustomerKhataTx,
@@ -63,7 +71,16 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentMode>('ALL');
-  const [salesMainTab, setSalesMainTab] = useState<'BILLS' | 'CUSTOMER_KHATA'>('BILLS');
+  const [salesMainTab, setSalesMainTab] = useState<'BILLS' | 'CUSTOMER_KHATA' | 'DAILY_PURCHASE'>('BILLS');
+  const [purchaseDate, setPurchaseDate] = useState<string>(() => getTodayStr());
+  const [purchaseCatalog, setPurchaseCatalog] = useState<PurchaseCatalogItem[]>(() => loadPurchaseCatalog());
+  const [purchaseLedger, setPurchaseLedger] = useState<DailyPurchaseLedger>(() => loadPurchaseLedger());
+  const [purchaseSearch, setPurchaseSearch] = useState<string>('');
+  const [onlyPurchasedFilter, setOnlyPurchasedFilter] = useState<boolean>(false);
+  const [showAddPurchaseRow, setShowAddPurchaseRow] = useState<boolean>(false);
+  const [newRowName, setNewRowName] = useState<string>('');
+  const [newRowUnit, setNewRowUnit] = useState<string>('pack');
+  const [newRowRate, setNewRowRate] = useState<string>('');
   const [custTxs, setCustTxs] = useState<CustomerKhataTx[]>(() => loadCustomerKhata());
   const [khataSearch, setKhataSearch] = useState<string>('');
   const [expandedCustKey, setExpandedCustKey] = useState<string | null>(null);
@@ -327,12 +344,12 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </p>
         </div>
 
-        {/* Switch between Regular Sales and Customer Khata (Udhaar) */}
-        <div className="grid grid-cols-2 gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mt-3 mb-2">
+        {/* Switch between Sales, Customer Khata & Daily Purchase */}
+        <div className="grid grid-cols-3 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mt-3 mb-2">
           <button
             type="button"
             onClick={() => setSalesMainTab('BILLS')}
-            className={`py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all ${
               salesMainTab === 'BILLS'
                 ? 'bg-[#1E1E24] text-white shadow-2xs'
                 : 'text-[#6B6B75] hover:text-[#1E1E24]'
@@ -346,13 +363,28 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               setCustTxs(loadCustomerKhata());
               setSalesMainTab('CUSTOMER_KHATA');
             }}
-            className={`py-2 rounded-lg text-xs font-bold transition-all ${
+            className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all ${
               salesMainTab === 'CUSTOMER_KHATA'
                 ? 'bg-[#FF6B35] text-white shadow-2xs'
                 : 'text-[#6B6B75] hover:text-[#1E1E24]'
             }`}
           >
-            📒 Customer Khata (Udhaar)
+            📒 Khata
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPurchaseCatalog(loadPurchaseCatalog());
+              setPurchaseLedger(loadPurchaseLedger());
+              setSalesMainTab('DAILY_PURCHASE');
+            }}
+            className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all ${
+              salesMainTab === 'DAILY_PURCHASE'
+                ? 'bg-emerald-600 text-white shadow-2xs'
+                : 'text-[#6B6B75] hover:text-[#1E1E24]'
+            }`}
+          >
+            🛒 Purchase
           </button>
         </div>
 

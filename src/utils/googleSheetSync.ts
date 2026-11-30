@@ -23,6 +23,10 @@ function buildCompactBackupJSON(): string {
         imageUrl: item.imageUrl && item.imageUrl.startsWith('data:') ? '' : item.imageUrl
       }));
     }
+    const purchaseCatRaw = localStorage.getItem('mezbaan_purchase_catalog_v1');
+    if (purchaseCatRaw) parsed.purchaseCatalog = JSON.parse(purchaseCatRaw);
+    const purchaseLedgerRaw = localStorage.getItem('mezbaan_daily_purchase_ledger_v1');
+    if (purchaseLedgerRaw) parsed.purchaseLedger = JSON.parse(purchaseLedgerRaw);
     const custKhataRaw = localStorage.getItem('mezbaan_customer_khata_tx');
     if (custKhataRaw) parsed.customerKhata = JSON.parse(custKhataRaw);
     const khataRaw = localStorage.getItem('mezbaan_staff_khata_entries');
