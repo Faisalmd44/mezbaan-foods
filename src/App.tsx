@@ -38,6 +38,21 @@ export function App() {
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [currentStaffId, setCurrentStaffId] = useState<number>(1);
   const [bills, setBills] = useState<BillWithItems[]>([]);
+  React.useEffect(() => {
+    const onBillsUpdated = (ev: Event) => {
+      const custom = ev as CustomEvent;
+      if (Array.isArray(custom.detail)) {
+        setBills(custom.detail);
+      } else {
+        try {
+          const raw = localStorage.getItem("mezban_bills");
+          if (raw) setBills(JSON.parse(raw));
+        } catch {}
+      }
+    };
+    window.addEventListener("mezbaan-bills-updated", onBillsUpdated);
+    return () => window.removeEventListener("mezbaan-bills-updated", onBillsUpdated);
+  }, []);
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
 

@@ -617,66 +617,11 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                       <button type="button" onClick={() => setShowCustModal(false)} className="text-neutral-400">✕</button>
                     </div>
 
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const amt = parseFloat(modalAmount);
-                        if (!modalCustName.trim() || isNaN(amt) || amt <= 0) return;
-                        const cleanName = modalCustName.trim();
-                        const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
-                        addCustomerKhataTx(
-                          cleanName,
-                          modalTxType,
-                          amt,
-                          modalTxType === 'PAYMENT' ? `${desc} (${modalPayMode})` : desc,
-                          modalCustPhone,
-                          modalDate
-                        );
-                        if (modalTxType === 'PAYMENT') {
-                          try {
-                            const rawBills = localStorage.getItem("mezban_bills");
-                            const billsList = rawBills ? JSON.parse(rawBills) : [];
-                            const dObj = modalDate ? new Date(`${modalDate}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
-                            const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
-                            const ymd = (modalDate || getTodayStr()).replace(/-/g, "");
-                            const khataBill = {
-                              id: `kht_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                              billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
-                              timestamp: ts,
-                              customerName: cleanName,
-                              items: [
-                                {
-                                  itemId: 99999,
-                                  name: `Khata Recovery (${cleanName})`,
-                                  qty: 1,
-                                  unitPrice: amt,
-                                  lineTotal: amt
-                                }
-                              ],
-                              subtotal: amt,
-                              discountAmount: 0,
-                              taxAmount: 0,
-                              totalAmount: amt,
-                              paymentMode: modalPayMode,
-                              staffName: "Admin"
-                            };
-                            billsList.unshift(khataBill);
-                            localStorage.setItem("mezban_bills", JSON.stringify(billsList));
-                            window.dispatchEvent(new Event("storage"));
-                          } catch (err) {
-                            console.error("Failed to record Khata payment in Sales:", err);
-                          }
-                        }
-                        setCustTxs(loadCustomerKhata());
-                        setShowCustModal(false);
-                      }}
-                      className="space-y-3"
-                    >
+                    <div className="space-y-3">
                       <div>
                         <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Customer Name *</label>
                         <input
                           type="text"
-                          required
                           value={modalCustName}
                           onChange={(e) => setModalCustName(e.target.value)}
                           placeholder="e.g. Sameer"
@@ -700,13 +645,36 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                         <input
                           type="number"
                           step="any"
-                          required
                           value={modalAmount}
                           onChange={(e) => setModalAmount(e.target.value)}
                           placeholder="e.g. 250"
                           className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
                         />
                       </div>
+
+                      {modalTxType === 'PAYMENT' && (
+                        <div>
+                          <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
+                            Payment Mode (Adds to Today's Sales)
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setModalPayMode("CASH")}
+                              className={`py-2 rounded-xl text-xs font-bold border ${modalPayMode === "CASH" ? "bg-emerald-600 text-white border-emerald-600" : "bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8]"}`}
+                            >
+                              💵 CASH
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setModalPayMode("UPI")}
+                              className={`py-2 rounded-xl text-xs font-bold border ${modalPayMode === "UPI" ? "bg-emerald-600 text-white border-emerald-600" : "bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8]"}`}
+                            >
+                              📱 UPI
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div>
                         <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date</label>
@@ -730,14 +698,72 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                       </div>
 
                       <div className="flex gap-2 pt-2">
-                        <button type="button" onClick={() => setShowCustModal(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
+                        <button
+                          type="button"
+                          onClick={() => setShowCustModal(false)}
+                          className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]"
+                        >
                           Cancel
                         </button>
-                        <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const amt = parseFloat(modalAmount);
+                            const cleanName = modalCustName.trim();
+                            if (!cleanName || isNaN(amt) || amt <= 0) return;
+                            const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
+                            addCustomerKhataTx(
+                              cleanName,
+                              modalTxType,
+                              amt,
+                              modalTxType === 'PAYMENT' ? `${desc} (${modalPayMode})` : desc,
+                              modalCustPhone,
+                              modalDate
+                            );
+                            if (modalTxType === 'PAYMENT') {
+                              try {
+                                const rawBills = localStorage.getItem("mezban_bills");
+                                const billsList = rawBills ? JSON.parse(rawBills) : [];
+                                const dObj = modalDate ? new Date(`${modalDate}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
+                                const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
+                                const ymd = (modalDate || getTodayStr()).replace(/-/g, "");
+                                const khataBill = {
+                                  id: `kht_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                                  billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+                                  timestamp: ts,
+                                  customerName: cleanName,
+                                  items: [
+                                    {
+                                      itemId: 99999,
+                                      name: `Khata Recovery (${cleanName})`,
+                                      qty: 1,
+                                      unitPrice: amt,
+                                      lineTotal: amt
+                                    }
+                                  ],
+                                  subtotal: amt,
+                                  discountAmount: 0,
+                                  taxAmount: 0,
+                                  totalAmount: amt,
+                                  paymentMode: modalPayMode,
+                                  staffName: "Admin"
+                                };
+                                billsList.unshift(khataBill);
+                                localStorage.setItem("mezban_bills", JSON.stringify(billsList));
+                                window.dispatchEvent(new CustomEvent("mezbaan-bills-updated", { detail: billsList }));
+                              } catch (err) {
+                                console.error("Khata bill sync err:", err);
+                              }
+                            }
+                            setCustTxs(loadCustomerKhata());
+                            setShowCustModal(false);
+                          }}
+                          className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold active:scale-95"
+                        >
                           Save Entry
                         </button>
                       </div>
-                    </form>
+                    </div>
                   </div>
                 </div>
               )}
