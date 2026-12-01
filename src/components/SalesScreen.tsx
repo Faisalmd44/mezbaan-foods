@@ -622,14 +622,51 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                         e.preventDefault();
                         const amt = parseFloat(modalAmount);
                         if (!modalCustName.trim() || isNaN(amt) || amt <= 0) return;
+                        const cleanName = modalCustName.trim();
+                        const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
                         addCustomerKhataTx(
-                          modalCustName.trim(),
+                          cleanName,
                           modalTxType,
                           amt,
-                          modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar'),
+                          modalTxType === 'PAYMENT' ? `${desc} (${modalPayMode})` : desc,
                           modalCustPhone,
                           modalDate
                         );
+                        if (modalTxType === 'PAYMENT') {
+                          try {
+                            const rawBills = localStorage.getItem("mezban_bills");
+                            const billsList = rawBills ? JSON.parse(rawBills) : [];
+                            const dObj = modalDate ? new Date(`${modalDate}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
+                            const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
+                            const ymd = (modalDate || getTodayStr()).replace(/-/g, "");
+                            const khataBill = {
+                              id: `kht_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                              billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+                              timestamp: ts,
+                              customerName: cleanName,
+                              items: [
+                                {
+                                  itemId: 99999,
+                                  name: `Khata Recovery (${cleanName})`,
+                                  qty: 1,
+                                  unitPrice: amt,
+                                  lineTotal: amt
+                                }
+                              ],
+                              subtotal: amt,
+                              discountAmount: 0,
+                              taxAmount: 0,
+                              totalAmount: amt,
+                              paymentMode: modalPayMode,
+                              staffName: "Admin"
+                            };
+                            billsList.unshift(khataBill);
+                            localStorage.setItem("mezban_bills", JSON.stringify(billsList));
+                            window.dispatchEvent(new Event("storage"));
+                          } catch (err) {
+                            console.error("Failed to record Khata payment in Sales:", err);
+                          }
+                        }
                         setCustTxs(loadCustomerKhata());
                         setShowCustModal(false);
                       }}
