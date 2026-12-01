@@ -118,31 +118,29 @@ export async function fetchBackupFromGoogleSheet(): Promise<string | null> {
   const url = getGoogleSheetUrl();
   if (!url) return null;
 
-  try {
-    const res = await CapacitorHttp.get({ url });
-    let data = res.data;
-    if (typeof data === 'string') {
-      data = JSON.parse(data);
-    }
-    if (typeof data === 'string') {
-      data = JSON.parse(data);
-    }
-    if (data && (Array.isArray(data.bills) || Array.isArray(data.menuItems))) {
-      return JSON.stringify(data);
-    }
-    return null;
-  } catch {
+  const tryParseBackup = (raw: any): string | null => {
     try {
-      const res = await fetch(url);
-      const text = await res.text();
-      let data = JSON.parse(text);
-      if (typeof data === 'string') data = JSON.parse(data);
-      if (data && (Array.isArray(data.bills) || Array.isArray(data.menuItems))) {
+      let data = typeof raw === 'string' ? JSON.parse(raw.trim()) : raw;
+      if (typeof data === 'string') data = JSON.parse(data.trim());
+      if (data && typeof data === 'object' && (Array.isArray(data.bills) || Array.isArray(data.menuItems) || data.version)) {
         return JSON.stringify(data);
       }
-      return null;
-    } catch {
-      return null;
-    }
-  }
+    } catch {}
+    return null;
+  };
+
+  try {
+    const res = await fetch(url, { method: 'GET', redirect: 'follow' });
+    const text = await res.text();
+    const valid = tryParseBackup(text);
+    if (valid) return valid;
+  } catch {}
+
+  try {
+    const res = await CapacitorHttp.get({ url });
+    const valid = tryParseBackup(res.data);
+    if (valid) return valid;
+  } catch {}
+
+  return null;
 }
