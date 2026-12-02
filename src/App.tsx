@@ -38,7 +38,7 @@ export function App() {
   const [staffList, setStaffList] = useState<Staff[]>([]);
   const [currentStaffId, setCurrentStaffId] = useState<number>(1);
   const [bills, setBills] = useState<BillWithItems[]>([]);
-  React.useEffect(() => {
+  useEffect(() => {
     const onBillsUpdated = (ev: Event) => {
       const custom = ev as CustomEvent;
       if (Array.isArray(custom.detail)) {
