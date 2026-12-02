@@ -325,11 +325,32 @@ export function generateSampleWeeklyBills(): BillWithItems[] {
   return sampleBills;
 }
 
+function repairBillTimestamp(entry: any): any {
+  const b = entry.bill ? entry.bill : entry;
+  const bn = String(b.billNumber || "");
+  const m = bn.match(/^(?:MZB|KHT)-(\d{4})(\d{2})(\d{2})-/);
+  if (m) {
+    const y = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10) - 1;
+    const d = parseInt(m[3], 10);
+    const cur = new Date(Number(b.timestamp) || Date.now());
+    if (cur.getFullYear() !== y || cur.getMonth() !== mo || cur.getDate() !== d) {
+      const fixed = new Date(y, mo, d, cur.getHours() || 12, cur.getMinutes() || 0, cur.getSeconds() || 0).getTime();
+      if (entry.bill) {
+        return { ...entry, bill: { ...entry.bill, timestamp: fixed } };
+      }
+      return { ...entry, timestamp: fixed };
+    }
+  }
+  return entry;
+}
+
 function deduplicateBills(list: any[]): BillWithItems[] {
   if (!Array.isArray(list)) return [];
   const map = new Map<string, BillWithItems>();
-  for (const entry of list) {
-    if (!entry) continue;
+  for (const rawEntry of list) {
+    if (!rawEntry) continue;
+    const entry = repairBillTimestamp(rawEntry);
     const bObj = entry.bill ? entry.bill : entry;
     const key = String(bObj.billNumber || bObj.id || "").trim();
     if (!key) continue;
@@ -342,6 +363,17 @@ function deduplicateBills(list: any[]): BillWithItems[] {
     const tb = Number((b.bill ? b.bill.timestamp : (b as any).timestamp) || 0);
     return tb - ta;
   });
+}
+
+export function deleteBillRecord(billNumberOrId: string): BillWithItems[] {
+  const target = String(billNumberOrId || "").trim();
+  const updated = getBills().filter((entry) => {
+    const b = entry.bill ? entry.bill : (entry as any);
+    return String(b.billNumber || "") !== target && String(b.id || "") !== target;
+  });
+  localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(updated));
+  window.dispatchEvent(new CustomEvent("mezbaan-bills-updated", { detail: updated }));
+  return updated;
 }
 
 export function getBills(): BillWithItems[] {

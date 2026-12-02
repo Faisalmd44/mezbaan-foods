@@ -1,3 +1,4 @@
+import { deleteBillRecord } from '../data/storage';
 import {
   loadPurchaseCatalog,
   savePurchaseCatalog,
