@@ -220,17 +220,18 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [bills, selectedDayKey, currentWeekDays, dateFilter]);
 
   const filteredLedgerBills = useMemo(() => {
-    if (paymentFilter !== 'ALL' && item.bill.paymentMode !== paymentFilter) return false;
-      const q = searchQuery.trim().toLowerCase();
-    if (!q) return displayedBills;
+    const q = searchQuery.trim().toLowerCase();
     return displayedBills.filter((item) => {
-      const cust = (item.bill.customerName || "").toLowerCase();
-      const billNo = (item.bill.billNumber || "").toLowerCase();
-      const staff = (item.bill.staffName || "").toLowerCase();
-      const itemsMatch = item.items.some((i) => i.itemName.toLowerCase().includes(q));
+      const b = item.bill || (item as any);
+      if (paymentFilter !== 'ALL' && b.paymentMode !== paymentFilter) return false;
+      if (!q) return true;
+      const cust = (b.customerName || "").toLowerCase();
+      const billNo = (b.billNumber || "").toLowerCase();
+      const staff = (b.staffName || "").toLowerCase();
+      const itemsMatch = Array.isArray(item.items) && item.items.some((i: any) => String(i.itemName || i.name || "").toLowerCase().includes(q));
       return cust.includes(q) || billNo.includes(q) || staff.includes(q) || itemsMatch;
     });
-  }, [displayedBills, searchQuery]);
+  }, [displayedBills, paymentFilter, searchQuery]);
 
   // Selected scope metrics
   const scopeMetrics = useMemo(() => {

@@ -325,6 +325,25 @@ export function generateSampleWeeklyBills(): BillWithItems[] {
   return sampleBills;
 }
 
+function deduplicateBills(list: any[]): BillWithItems[] {
+  if (!Array.isArray(list)) return [];
+  const map = new Map<string, BillWithItems>();
+  for (const entry of list) {
+    if (!entry) continue;
+    const bObj = entry.bill ? entry.bill : entry;
+    const key = String(bObj.billNumber || bObj.id || "").trim();
+    if (!key) continue;
+    if (!map.has(key)) {
+      map.set(key, entry);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => {
+    const ta = Number((a.bill ? a.bill.timestamp : (a as any).timestamp) || 0);
+    const tb = Number((b.bill ? b.bill.timestamp : (b as any).timestamp) || 0);
+    return tb - ta;
+  });
+}
+
 export function getBills(): BillWithItems[] {
   try {
     const data = localStorage.getItem(STORAGE_KEYS.BILLS);
@@ -332,7 +351,7 @@ export function getBills(): BillWithItems[] {
       return [];
     }
     const parsed = JSON.parse(data);
-    return Array.isArray(parsed) ? parsed : [];
+    return deduplicateBills(parsed);
   } catch (e) {
     console.error("Failed to load bills from localStorage", e);
     return [];
@@ -342,10 +361,19 @@ export function getBills(): BillWithItems[] {
 export function generateNextBillNumber(): string {
   const today = formatDateForBillId();
   const key = `${STORAGE_KEYS.DAILY_COUNTER_PREFIX}${today}`;
-  const currentCount = parseInt(localStorage.getItem(key) || '0', 10);
-  const nextCount = currentCount + 1;
+  const storedCount = parseInt(localStorage.getItem(key) || '0', 10) || 0;
+  const prefix = `MZB-${today}-`;
+  let maxExisting = 0;
+  for (const entry of getBills()) {
+    const bn = String((entry.bill ? entry.bill.billNumber : (entry as any).billNumber) || "");
+    if (bn.startsWith(prefix)) {
+      const seq = parseInt(bn.slice(prefix.length), 10);
+      if (!isNaN(seq) && seq > maxExisting) maxExisting = seq;
+    }
+  }
+  const nextCount = Math.max(storedCount, maxExisting) + 1;
   localStorage.setItem(key, nextCount.toString());
-  return `MZB-${today}-${nextCount.toString().padStart(4, '0')}`;
+  return `${prefix}${nextCount.toString().padStart(4, '0')}`;
 }
 
 export function createBillTransaction(
@@ -452,7 +480,7 @@ export function importAppDataJSON(jsonStr: string): boolean {
       localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(data.staff));
     }
     if (Array.isArray(data.bills)) {
-      localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(data.bills));
+      localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(deduplicateBills(data.bills)));
     }
     if (typeof data.gstEnabled === "boolean") {
       setGstEnabled(data.gstEnabled);
