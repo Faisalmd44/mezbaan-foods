@@ -92,6 +92,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [modalAmount, setModalAmount] = useState<string>('');
   const [modalNote, setModalNote] = useState<string>('');
   const [modalDate, setModalDate] = useState<string>(() => getTodayStr());
+  const [modalPayMode, setModalPayMode] = useState<"CASH" | "UPI">("CASH");
 
   // Helper to get local date key "YYYY-MM-DD"
   const getDateKey = (timestamp: number | Date) => {
@@ -455,6 +456,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                     type="button"
                     onClick={() => {
                       setModalTxType('PAYMENT');
+                              setModalPayMode('CASH');
                       setModalCustName('');
                       setModalCustPhone('');
                       setModalAmount('');
