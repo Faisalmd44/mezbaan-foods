@@ -731,26 +731,36 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                                 const dObj = modalDate ? new Date(`${modalDate}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
                                 const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
                                 const ymd = (modalDate || getTodayStr()).replace(/-/g, "");
+                                const kId = Date.now();
                                 const khataBill = {
-                                  id: `kht_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                                  billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
-                                  timestamp: ts,
-                                  customerName: cleanName,
+                                  bill: {
+                                    id: kId,
+                                    billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
+                                    timestamp: ts,
+                                    customerName: cleanName,
+                                    subtotal: amt,
+                                    discountAmount: 0,
+                                    taxRate: 0,
+                                    taxAmount: 0,
+                                    totalAmount: amt,
+                                    paymentMode: modalPayMode,
+                                    cashReceived: modalPayMode === "CASH" ? amt : null,
+                                    changeGiven: modalPayMode === "CASH" ? 0 : null,
+                                    staffName: "Admin",
+                                    itemCount: 1,
+                                    gstin: ""
+                                  },
                                   items: [
                                     {
+                                      id: kId + 1,
+                                      billId: kId,
                                       itemId: 99999,
-                                      name: `Khata Recovery (${cleanName})`,
-                                      qty: 1,
+                                      itemName: `Khata Recovery (${cleanName})`,
                                       unitPrice: amt,
+                                      quantity: 1,
                                       lineTotal: amt
                                     }
-                                  ],
-                                  subtotal: amt,
-                                  discountAmount: 0,
-                                  taxAmount: 0,
-                                  totalAmount: amt,
-                                  paymentMode: modalPayMode,
-                                  staffName: "Admin"
+                                  ]
                                 };
                                 billsList.unshift(khataBill);
                                 localStorage.setItem("mezban_bills", JSON.stringify(billsList));

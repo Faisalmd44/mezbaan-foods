@@ -350,8 +350,40 @@ function deduplicateBills(list: any[]): BillWithItems[] {
   const map = new Map<string, BillWithItems>();
   for (const rawEntry of list) {
     if (!rawEntry) continue;
-    const entry = repairBillTimestamp(rawEntry);
-    const bObj = entry.bill ? entry.bill : entry;
+    const wrapped = rawEntry.bill
+      ? rawEntry
+      : {
+          bill: {
+            id: rawEntry.id || Date.now(),
+            billNumber: rawEntry.billNumber || `BILL-${Date.now()}`,
+            timestamp: Number(rawEntry.timestamp) || Date.now(),
+            subtotal: Number(rawEntry.subtotal ?? rawEntry.totalAmount) || 0,
+            taxRate: Number(rawEntry.taxRate) || 0,
+            taxAmount: Number(rawEntry.taxAmount) || 0,
+            discountAmount: Number(rawEntry.discountAmount) || 0,
+            totalAmount: Number(rawEntry.totalAmount) || 0,
+            paymentMode: rawEntry.paymentMode || "CASH",
+            cashReceived: rawEntry.cashReceived ?? null,
+            changeGiven: rawEntry.changeGiven ?? null,
+            staffName: rawEntry.staffName || "Admin",
+            customerName: rawEntry.customerName,
+            itemCount: Array.isArray(rawEntry.items) ? rawEntry.items.length : 1,
+            gstin: rawEntry.gstin || ""
+          },
+          items: Array.isArray(rawEntry.items)
+            ? rawEntry.items.map((it: any, idx: number) => ({
+                id: it.id || Date.now() + idx,
+                billId: rawEntry.id || Date.now(),
+                itemId: it.itemId || 0,
+                itemName: it.itemName || it.name || "Item",
+                unitPrice: Number(it.unitPrice) || 0,
+                quantity: Number(it.quantity ?? it.qty) || 1,
+                lineTotal: Number(it.lineTotal) || 0
+              }))
+            : []
+        };
+    const entry = repairBillTimestamp(wrapped);
+    const bObj = entry.bill;
     const key = String(bObj.billNumber || bObj.id || "").trim();
     if (!key) continue;
     if (!map.has(key)) {
