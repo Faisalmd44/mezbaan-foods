@@ -818,6 +818,29 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             })
             .reduce((acc, b) => acc + b.totalAmount, 0);
 
+          const selectedMonthPrefix = purchaseDate.slice(0, 7); // YYYY-MM
+          const monthLabel = (() => {
+            const [y, m] = selectedMonthPrefix.split("-");
+            const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+            return `${names[Math.max(0, (parseInt(m, 10) || 1) - 1)]} ${y}`;
+          })();
+
+          let monthPurchaseTotal = 0;
+          let allTimePurchaseTotal = 0;
+          Object.entries(purchaseLedger).forEach(([dateKey, entriesMap]) => {
+            if (!entriesMap || typeof entriesMap !== "object") return;
+            const dateSum = Object.entries(entriesMap).reduce((s, [itemId, entry]) => {
+              if (!entry || !entry.qty) return s;
+              const catItem = purchaseCatalog.find((c) => c.id === itemId);
+              const rate = entry.rate !== undefined ? entry.rate : (catItem?.defaultRate || 0);
+              return s + entry.qty * rate;
+            }, 0);
+            allTimePurchaseTotal += dateSum;
+            if (dateKey.startsWith(selectedMonthPrefix)) {
+              monthPurchaseTotal += dateSum;
+            }
+          });
+
           const visibleItems = purchaseCatalog.filter((item) => {
             const matchesSearch = !purchaseSearch.trim() || item.name.toLowerCase().includes(purchaseSearch.trim().toLowerCase());
             const matchesOnly = !onlyPurchasedFilter || (dayMap[item.id]?.qty || 0) > 0;
@@ -856,6 +879,25 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                   <span className={daySalesTotal - totalDayPurchase >= 0 ? 'text-emerald-600 font-bold' : 'text-red-600 font-bold'}>
                     Net: ₹{formatPrice(daySalesTotal - totalDayPurchase)}
                   </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2.5 border-t border-[#E2E4E8]/70">
+                  <div className="bg-[#F8F9FA] rounded-xl px-3 py-2 border border-[#E2E4E8]/80">
+                    <span className="text-[10px] font-semibold text-[#6B6B75] block">
+                      {monthLabel} Total Purchase
+                    </span>
+                    <span className="text-sm font-extrabold text-[#1E1E24]">
+                      ₹{formatPrice(monthPurchaseTotal)}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFF5F0] rounded-xl px-3 py-2 border border-[#FF6B35]/20">
+                    <span className="text-[10px] font-semibold text-[#6B6B75] block">
+                      All-Time Total Purchase
+                    </span>
+                    <span className="text-sm font-extrabold text-[#FF6B35]">
+                      ₹{formatPrice(allTimePurchaseTotal)}
+                    </span>
+                  </div>
                 </div>
               </div>
 
