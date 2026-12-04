@@ -348,16 +348,16 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       .slice(0, 10)
       .map((t) => {
         const dt = t.dateStr || "";
-        const label = t.type === "UDHAAR" ? "Udhaar" : "Jama";
+        const label = t.type === "UDHAAR" ? "Balance" : "Paid";
         const desc = (t.description || t.note || "").trim();
         return `• ${dt ? dt + " - " : ""}${label}: ₹${formatPrice(t.amount)}${desc ? " (" + desc + ")" : ""}`;
       })
       .join("\n");
 
     const msg = [
-      `*MEZBAAN — Khata Hisab*`,
+      `*MEZBAAN — Account Balance*`,
       `Customer: *${cust.displayName}*`,
-      `Total Udhaar: ₹${formatPrice(cust.totalUdhaar)}`,
+      `Total Amount: ₹${formatPrice(cust.totalUdhaar)}`,
       `Total Paid: ₹${formatPrice(cust.totalPaid)}`,
       `*Balance Due: ₹${formatPrice(cust.balance)}*`,
       recentLines ? `\n*Recent Entries:*\n${recentLines}` : "",
