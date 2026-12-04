@@ -319,7 +319,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
         </button>
       </div>
 
-      {activeTab === 'ACCOUNTS' ? (
+      {activeTab === 'ACCOUNTS' && (
         <div className="space-y-2.5">
           {staffList.map((s) => {
             const isCurrent = s.id === currentStaff.id;
@@ -427,7 +427,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             );
           })}
         </div>
-      ) : activeTab === 'ATTENDANCE' ? (
+      )}
+
+      {activeTab === 'ATTENDANCE' && (
         <div className="space-y-4">
           {/* Date Selector & Quick Summary Card */}
           <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs">
@@ -540,7 +542,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             })}
           </div>
         </div>
-      ) : (
+      )}
+
+      {activeTab === 'KHATA' && (
         /* KHATA & CASH ADVANCE TAB */
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -720,7 +724,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             })}
           </div>
         </div>
-      ) : activeTab === 'SALARY' ? (
+      )}
+
+      {activeTab === 'SALARY' && (
         /* SALARY CALCULATION TAB (AS PER JOINING DATE + ATTENDANCE - FOOD/ADVANCE) */
         <div className="space-y-4">
           <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
