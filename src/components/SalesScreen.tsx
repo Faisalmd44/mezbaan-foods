@@ -336,6 +336,44 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
     );
   };
 
+  const shareCustomerKhataOnWhatsApp = (cust: {
+    displayName: string;
+    phone?: string;
+    totalUdhaar: number;
+    totalPaid: number;
+    balance: number;
+    txs: Array<{ type: string; amount: number; description?: string; note?: string; dateStr?: string }>;
+  }) => {
+    const recentLines = cust.txs
+      .slice(0, 10)
+      .map((t) => {
+        const dt = t.dateStr || "";
+        const label = t.type === "UDHAAR" ? "Udhaar" : "Jama";
+        const desc = (t.description || t.note || "").trim();
+        return `• ${dt ? dt + " - " : ""}${label}: ₹${formatPrice(t.amount)}${desc ? " (" + desc + ")" : ""}`;
+      })
+      .join("\n");
+
+    const msg = [
+      `*MEZBAAN — Khata Hisab*`,
+      `Customer: *${cust.displayName}*`,
+      `Total Udhaar: ₹${formatPrice(cust.totalUdhaar)}`,
+      `Total Paid: ₹${formatPrice(cust.totalPaid)}`,
+      `*Balance Due: ₹${formatPrice(cust.balance)}*`,
+      recentLines ? `\n*Recent Entries:*\n${recentLines}` : "",
+      `\nThank you! — Mezbaan`
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const digits = (cust.phone || "").replace(/\D/g, "");
+    const phoneParam = digits.length === 10 ? `91${digits}` : digits.length > 10 ? digits : "";
+    const url = phoneParam
+      ? `https://wa.me/${phoneParam}?text=${encodeURIComponent(msg)}`
+      : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    window.open(url, "_blank");
+  };
+
   return (
     <div className="flex-1 overflow-y-auto p-4 max-w-4xl mx-auto w-full pb-24">
       {/* Screen Header */}
@@ -548,6 +586,14 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                             className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200"
                           >
                             + Add Udhaar
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => shareCustomerKhataOnWhatsApp(cust)}
+                            className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-[#25D366]/15 text-[#128C7E] border border-[#25D366]/40 hover:bg-[#25D366]/25 active:scale-95 transition-all"
+                          >
+                            📲 WhatsApp
                           </button>
 
                           <button
