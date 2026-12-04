@@ -24,15 +24,41 @@ import {
   XCircle,
   Trash2,
   Wallet,
-  Utensils
+  Utensils,
+  Banknote,
+  Edit3
 } from 'lucide-react';
 
 interface StaffScreenProps {
   staffList: Staff[];
   currentStaff: Staff;
   onSwitchStaff: (staff: Staff) => void;
-  onAddStaff: (name: string, pin: string, role: StaffRole) => void;
+  onAddStaff: (name: string, pin: string, role: StaffRole, joiningDate?: string, monthlySalary?: number) => void;
+  onUpdateStaff?: (staff: Staff) => void;
   onDeleteStaff?: (staffId: number) => void;
+}
+
+interface SalaryPaymentRecord {
+  id: string;
+  staffId: number;
+  month: string;
+  netPaid: number;
+  paidDate: string;
+}
+
+const SALARY_PAYMENTS_KEY = 'mezbaan_staff_salary_payments';
+
+function loadSalaryPayments(): SalaryPaymentRecord[] {
+  try {
+    const raw = localStorage.getItem(SALARY_PAYMENTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSalaryPayments(list: SalaryPaymentRecord[]): void {
+  localStorage.setItem(SALARY_PAYMENTS_KEY, JSON.stringify(list));
 }
 
 export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT';
@@ -70,13 +96,21 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
   currentStaff,
   onSwitchStaff,
   onAddStaff,
+  onUpdateStaff,
   onDeleteStaff
 }) => {
-  const [activeTab, setActiveTab] = useState<'ACCOUNTS' | 'ATTENDANCE' | 'KHATA'>('ACCOUNTS');
+  const [activeTab, setActiveTab] = useState<'ACCOUNTS' | 'ATTENDANCE' | 'KHATA' | 'SALARY'>('ACCOUNTS');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
   const [role, setRole] = useState<StaffRole>('CASHIER');
+  const [joiningDate, setJoiningDate] = useState<string>(() => getTodayDateStr());
+  const [monthlySalary, setMonthlySalary] = useState<string>('');
+  const [editingStaff, setEditingStaff] = useState<Staff | null>(null);
+  const [editJoiningDate, setEditJoiningDate] = useState<string>('');
+  const [editMonthlySalary, setEditMonthlySalary] = useState<string>('');
+  const [salaryMonth, setSalaryMonth] = useState<string>(() => getTodayDateStr().slice(0, 7));
+  const [salaryPayments, setSalaryPayments] = useState<SalaryPaymentRecord[]>(() => loadSalaryPayments());
   const [error, setError] = useState<string | null>(null);
 
   // Attendance state
@@ -102,11 +136,14 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     }
     const finalPin = pin.trim() || '0000';
 
-    onAddStaff(name.trim(), finalPin, role);
+    const salNum = parseFloat(monthlySalary);
+    onAddStaff(name.trim(), finalPin, role, joiningDate || undefined, !isNaN(salNum) && salNum > 0 ? salNum : 0);
     setShowAddDialog(false);
     setName('');
     setPin('');
     setRole('CASHIER');
+    setJoiningDate(getTodayDateStr());
+    setMonthlySalary('');
     setError(null);
   };
 
@@ -221,24 +258,24 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="grid grid-cols-3 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mb-4">
+      <div className="grid grid-cols-4 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mb-4">
         <button
           type="button"
           onClick={() => setActiveTab('ACCOUNTS')}
-          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
             activeTab === 'ACCOUNTS'
               ? 'bg-[#1E1E24] text-white shadow-2xs'
               : 'text-[#6B6B75] hover:text-[#1E1E24]'
           }`}
         >
           <Users className="w-3.5 h-3.5 shrink-0" />
-          <span>Accounts ({staffList.length})</span>
+          <span>Staff ({staffList.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('ATTENDANCE')}
-          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
             activeTab === 'ATTENDANCE'
               ? 'bg-[#1E1E24] text-white shadow-2xs'
               : 'text-[#6B6B75] hover:text-[#1E1E24]'
@@ -254,14 +291,31 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             setKhataEntries(loadStaffKhata());
             setActiveTab('KHATA');
           }}
-          className={`py-2 px-1 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all ${
+          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
             activeTab === 'KHATA'
               ? 'bg-[#1E1E24] text-white shadow-2xs'
               : 'text-[#6B6B75] hover:text-[#1E1E24]'
           }`}
         >
           <Wallet className="w-3.5 h-3.5 shrink-0" />
-          <span>Food & Advance</span>
+          <span>Food/Adv</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setKhataEntries(loadStaffKhata());
+            setSalaryPayments(loadSalaryPayments());
+            setActiveTab('SALARY');
+          }}
+          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
+            activeTab === 'SALARY'
+              ? 'bg-[#1E1E24] text-white shadow-2xs'
+              : 'text-[#6B6B75] hover:text-[#1E1E24]'
+          }`}
+        >
+          <Banknote className="w-3.5 h-3.5 shrink-0" />
+          <span>Salary</span>
         </button>
       </div>
 
@@ -312,12 +366,32 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                         isCurrent ? 'text-white/70' : 'text-[#6B6B75]'
                       }`}
                     >
-                      Designation: {roleMeta.label}
+                      {s.joiningDate ? `Joined: ${s.joiningDate}` : `Designation: ${roleMeta.label}`}
+                      {s.monthlySalary && s.monthlySalary > 0 ? ` • ₹${formatPrice(s.monthlySalary)}/mo` : ''}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {onUpdateStaff && (
+                    <button
+                      type="button"
+                      title="Edit Joining Date & Salary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingStaff(s);
+                        setEditJoiningDate(s.joiningDate || getTodayDateStr());
+                        setEditMonthlySalary(s.monthlySalary ? String(s.monthlySalary) : '');
+                      }}
+                      className={`p-1.5 rounded-lg border text-xs ${
+                        isCurrent
+                          ? 'bg-white/10 text-white border-white/20 hover:bg-white/20'
+                          : 'bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8] hover:border-neutral-400'
+                      }`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {isCurrent ? (
                     <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B35]/20 text-[#FF6B35] text-xs font-bold">
                       <UserCheck className="w-3.5 h-3.5" />
@@ -646,6 +720,222 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
             })}
           </div>
         </div>
+      ) : activeTab === 'SALARY' ? (
+        /* SALARY CALCULATION TAB (AS PER JOINING DATE + ATTENDANCE - FOOD/ADVANCE) */
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[#6B6B75] mb-1">
+                Salary Month
+              </label>
+              <input
+                type="month"
+                value={salaryMonth}
+                onChange={(e) => e.target.value && setSalaryMonth(e.target.value)}
+                className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+              />
+            </div>
+            <p className="text-[11px] text-[#6B6B75] max-w-xs">
+              Calculates payable days from <strong>Date of Joining</strong> + <strong>Attendance</strong>, minus <strong>Food &amp; Advance</strong>.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {staffList.map((s) => {
+              const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
+              const baseSalary = Number(s.monthlySalary) || 0;
+              const [yrStr, moStr] = salaryMonth.split('-');
+              const yr = parseInt(yrStr, 10);
+              const mo = parseInt(moStr, 10);
+              const daysInMonth = new Date(yr, mo, 0).getDate();
+              const monthStartStr = `${salaryMonth}-01`;
+              const monthEndStr = `${salaryMonth}-${String(daysInMonth).padStart(2, '0')}`;
+
+              // Effective start date based on Joining Date
+              const joinStr = s.joiningDate || monthStartStr;
+              const notJoinedYet = joinStr > monthEndStr;
+              let eligibleDays = daysInMonth;
+              if (notJoinedYet) {
+                eligibleDays = 0;
+              } else if (joinStr > monthStartStr && joinStr <= monthEndStr) {
+                const joinDay = parseInt(joinStr.slice(8, 10), 10) || 1;
+                eligibleDays = Math.max(0, daysInMonth - joinDay + 1);
+              }
+
+              // Count Attendance within eligible days of salaryMonth
+              let presentDays = 0;
+              let halfDays = 0;
+              let absentDays = 0;
+              for (const [dKey, dMap] of Object.entries(attendance)) {
+                if (!dKey.startsWith(salaryMonth)) continue;
+                if (dKey < joinStr) continue;
+                const st = dMap[s.id];
+                if (st === 'PRESENT') presentDays += 1;
+                else if (st === 'HALF_DAY') halfDays += 1;
+                else if (st === 'ABSENT') absentDays += 1;
+              }
+
+              const markedTotal = presentDays + halfDays + absentDays;
+              // If attendance was marked, use exact worked units (Present=1, Half=0.5); otherwise prorate by eligible days since joining
+              const workedUnits = markedTotal > 0
+                ? presentDays + halfDays * 0.5
+                : eligibleDays;
+
+              const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
+              const earnedSalary = notJoinedYet ? 0 : Math.round(perDayRate * workedUnits);
+
+              // Food & Advance deductions for salaryMonth
+              let foodDed = 0;
+              let advDed = 0;
+              for (const e of khataEntries) {
+                if (e.staffId === s.id && e.dateStr.startsWith(salaryMonth)) {
+                  if (e.type === 'FOOD') foodDed += e.amount;
+                  else advDed += e.amount;
+                }
+              }
+              const totalDeduction = foodDed + advDed;
+              const netPayable = Math.max(0, earnedSalary - totalDeduction);
+              const paidRec = salaryPayments.find((p) => p.staffId === s.id && p.month === salaryMonth);
+
+              return (
+                <div key={s.id} className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-2xs space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-sm text-[#1E1E24]">{s.name}</h4>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.badgeClass}`}>
+                          {roleMeta.label}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#6B6B75] mt-1">
+                        Joined: <strong>{s.joiningDate || 'Not Set'}</strong> • Base: <strong>₹{formatPrice(baseSalary)}/mo</strong>
+                      </p>
+                    </div>
+
+                    {onUpdateStaff && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStaff(s);
+                          setEditJoiningDate(s.joiningDate || getTodayDateStr());
+                          setEditMonthlySalary(s.monthlySalary ? String(s.monthlySalary) : '');
+                        }}
+                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E2E4E8] text-[#1E1E24] flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {baseSalary <= 0 ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between">
+                      <span>Set Monthly Salary &amp; Joining Date to calculate salary.</span>
+                      {onUpdateStaff && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStaff(s);
+                            setEditJoiningDate(s.joiningDate || getTodayDateStr());
+                            setEditMonthlySalary('');
+                          }}
+                          className="px-2.5 py-1 bg-amber-600 text-white rounded-lg font-bold text-[11px]"
+                        >
+                          + Set Now
+                        </button>
+                      )}
+                    </div>
+                  ) : notJoinedYet ? (
+                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E2E4E8] text-xs text-[#6B6B75]">
+                      Joining date ({s.joiningDate}) is after {salaryMonth}.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-3 gap-2 bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8] text-center">
+                        <div>
+                          <span className="text-[10px] text-[#6B6B75] block">Worked / Eligible</span>
+                          <span className="text-xs font-extrabold text-[#1E1E24]">
+                            {workedUnits} / {eligibleDays}d
+                          </span>
+                          <span className="text-[9px] text-[#6B6B75] block">
+                            ({presentDays}P {halfDays}H {absentDays}A)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-[#6B6B75] block">Earned Salary</span>
+                          <span className="text-xs font-extrabold text-emerald-700">
+                            ₹{formatPrice(earnedSalary)}
+                          </span>
+                          <span className="text-[9px] text-[#6B6B75] block">
+                            ₹{Math.round(perDayRate)}/day
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-[#6B6B75] block">Food + Adv Cut</span>
+                          <span className="text-xs font-extrabold text-red-600">
+                            -₹{formatPrice(totalDeduction)}
+                          </span>
+                          <span className="text-[9px] text-[#6B6B75] block">
+                            F:₹{Math.round(foodDed)} A:₹{Math.round(advDed)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <div>
+                          <span className="text-[10px] text-[#6B6B75] block">Net Payable Salary</span>
+                          <span className="text-lg font-extrabold text-[#1E1E24]">
+                            ₹{formatPrice(netPayable)}
+                          </span>
+                        </div>
+
+                        {paidRec ? (
+                          <div className="flex items-center gap-2">
+                            <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold">
+                              ✓ Paid ₹{formatPrice(paidRec.netPaid)} ({paidRec.paidDate})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = salaryPayments.filter((p) => p.id !== paidRec.id);
+                                setSalaryPayments(updated);
+                                saveSalaryPayments(updated);
+                              }}
+                              className="text-[11px] text-red-500 underline"
+                            >
+                              Undo
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Mark ₹${formatPrice(netPayable)} salary PAID to ${s.name} for ${salaryMonth}?`)) {
+                                const rec: SalaryPaymentRecord = {
+                                  id: `sal_${Date.now()}_${s.id}`,
+                                  staffId: s.id,
+                                  month: salaryMonth,
+                                  netPaid: netPayable,
+                                  paidDate: getTodayDateStr()
+                                };
+                                const updated = [rec, ...salaryPayments.filter((p) => !(p.staffId === s.id && p.month === salaryMonth))];
+                                setSalaryPayments(updated);
+                                saveSalaryPayments(updated);
+                              }
+                            }}
+                            className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
+                          >
+                            ✓ Mark Paid (₹{formatPrice(netPayable)})
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Add Khata / Advance Modal */}
@@ -739,6 +1029,64 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
         </div>
       )}
 
+      {/* Edit Staff Joining Date & Salary Modal */}
+      {editingStaff && onUpdateStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
+            <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
+              <h3 className="font-bold text-[#1E1E24] text-base">
+                {editingStaff.name} — Joining &amp; Salary
+              </h3>
+              <button type="button" onClick={() => setEditingStaff(null)} className="text-neutral-400 hover:text-neutral-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const sal = parseFloat(editMonthlySalary);
+                onUpdateStaff({
+                  ...editingStaff,
+                  joiningDate: editJoiningDate || undefined,
+                  monthlySalary: !isNaN(sal) && sal > 0 ? sal : 0
+                });
+                setEditingStaff(null);
+              }}
+              className="p-4 space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date of Joining</label>
+                <input
+                  type="date"
+                  value={editJoiningDate}
+                  onChange={(e) => setEditJoiningDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Monthly Salary (₹)</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={editMonthlySalary}
+                  onChange={(e) => setEditMonthlySalary(e.target.value)}
+                  placeholder="e.g. 12000"
+                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
+                />
+              </div>
+              <div className="pt-2 flex gap-2">
+                <button type="button" onClick={() => setEditingStaff(null)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
+                  Cancel
+                </button>
+                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
+                  Save Details
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Add Staff Modal */}
       {showAddDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
@@ -812,6 +1160,29 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                     onChange={(e) => setPin(e.target.value)}
                     placeholder="4-digit PIN (optional)"
                     className="w-full pl-9 pr-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date of Joining</label>
+                  <input
+                    type="date"
+                    value={joiningDate}
+                    onChange={(e) => setJoiningDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Monthly Salary (₹)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={monthlySalary}
+                    onChange={(e) => setMonthlySalary(e.target.value)}
+                    placeholder="e.g. 12000"
+                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
                   />
                 </div>
               </div>

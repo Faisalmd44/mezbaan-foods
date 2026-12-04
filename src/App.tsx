@@ -105,15 +105,23 @@ export function App() {
     }
   };
 
-  const handleAddStaff = (name: string, pin: string, role: StaffRole) => {
+  const handleAddStaff = (name: string, pin: string, role: StaffRole, joiningDate?: string, monthlySalary?: number) => {
     const newStaff: Staff = {
       id: Date.now(),
       name,
       pin,
       role,
-      isActive: true
+      isActive: true,
+      joiningDate: joiningDate || undefined,
+      monthlySalary: monthlySalary && monthlySalary > 0 ? monthlySalary : 0
     };
     const updated = [...staffList, newStaff];
+    setStaffList(updated);
+    saveStaffList(updated);
+  };
+
+  const handleUpdateStaff = (updatedStaff: Staff) => {
+    const updated = staffList.map((s) => (s.id === updatedStaff.id ? updatedStaff : s));
     setStaffList(updated);
     saveStaffList(updated);
   };
@@ -285,6 +293,7 @@ export function App() {
             currentStaff={currentStaff}
             onSwitchStaff={handleSwitchStaff}
             onAddStaff={handleAddStaff}
+            onUpdateStaff={handleUpdateStaff}
             onDeleteStaff={handleDeleteStaff}
           />
         )}

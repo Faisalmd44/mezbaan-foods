@@ -28,6 +28,8 @@ export interface Staff {
   pin: string;
   role: StaffRole;
   isActive: boolean;
+  joiningDate?: string;
+  monthlySalary?: number;
 }
 
 export interface CartLine {
