@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AppScreen, Staff } from '../types';
-import { Utensils, ReceiptText, BookOpen, Users, CircleDot, Printer, Settings as SettingsIcon } from 'lucide-react';
+import { Utensils, ReceiptText, BookOpen, Users, CircleDot, Printer, Settings as SettingsIcon, Sparkles } from 'lucide-react';
 import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 
 interface NavigationProps {
@@ -8,13 +8,15 @@ interface NavigationProps {
   onNavigate: (screen: AppScreen) => void;
   currentStaff: Staff;
   onOpenPrinterModal: () => void;
+  onOpenAiModal?: () => void;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
   currentScreen,
   onNavigate,
   currentStaff,
-  onOpenPrinterModal
+  onOpenPrinterModal,
+  onOpenAiModal
 }) => {
   const [activePrinter, setActivePrinter] = useState(
     bluetoothPrinterService.getState().activePrinter
@@ -63,8 +65,19 @@ export const Navigation: React.FC<NavigationProps> = ({
           </div>
         </div>
 
-        {/* Top Right: Compact Printer Status, Staff badge, & Settings */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Top Right: AI Assistant, Printer Status, Staff badge, & Settings */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          {onOpenAiModal && (
+            <button
+              type="button"
+              onClick={onOpenAiModal}
+              title="Mezbaan Business AI Assistant"
+              className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-[#1E1E24] text-white text-[11px] font-bold shadow-2xs active:scale-95 transition-all"
+            >
+              <Sparkles className="w-3 h-3 text-[#FF6B35]" />
+              <span>AI</span>
+            </button>
+          )}
           {/* Bluetooth Printer Status & Quick Connect Button */}
           <button
             type="button"

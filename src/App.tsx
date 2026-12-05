@@ -23,6 +23,7 @@ import {
   seedMenu
 } from './data/storage';
 import { Navigation } from './components/Navigation';
+import { AiAssistantModal } from './components/AiAssistantModal';
 import { PosScreen } from './components/PosScreen';
 import { SalesScreen } from './components/SalesScreen';
 import { MenuManageScreen } from './components/MenuManageScreen';
@@ -254,6 +255,7 @@ export function App() {
         onNavigate={setCurrentScreen}
         currentStaff={currentStaff}
         onOpenPrinterModal={() => setIsPrinterModalOpen(true)}
+        onOpenAiModal={() => setIsAiModalOpen(true)}
       />
 
       {/* Screen Views */}
@@ -320,6 +322,13 @@ export function App() {
       <BluetoothPrinterModal
         isOpen={isPrinterModalOpen}
         onClose={() => setIsPrinterModalOpen(false)}
+      />
+      <AiAssistantModal
+        isOpen={isAiModalOpen}
+        onClose={() => setIsAiModalOpen(false)}
+        bills={bills}
+        menuItems={menuItems}
+        staffList={staffList}
       />
     </div>
   );

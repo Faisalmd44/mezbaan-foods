@@ -579,6 +579,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     if (parsed.customerKhata) localStorage.setItem("mezbaan_customer_khata_tx", JSON.stringify(parsed.customerKhata));
                     if (parsed.attendance) localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(parsed.attendance));
                     if (parsed.salaryPayments) localStorage.setItem("mezbaan_staff_salary_payments", JSON.stringify(parsed.salaryPayments));
+                    if (parsed.itemRecipes) localStorage.setItem("mezbaan_item_recipes_v1", JSON.stringify(parsed.itemRecipes));
                     if (parsed.purchaseCatalog) localStorage.setItem("mezbaan_purchase_catalog_v1", JSON.stringify(parsed.purchaseCatalog));
                     if (parsed.purchaseLedger) localStorage.setItem("mezbaan_daily_purchase_ledger_v1", JSON.stringify(parsed.purchaseLedger));
                     setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });

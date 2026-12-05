@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Category, MenuItem } from '../types';
 import { formatPrice } from '../utils/format';
+import { loadPurchaseCatalog, PurchaseCatalogItem } from '../utils/dailyPurchase';
+import { loadItemRecipes, saveItemRecipes, calculateRecipeCost, RecipeMap, RecipeIngredientLine } from '../utils/recipeCosting';
 import { FoodItemImage } from './FoodItemImage';
 import {
   getLowStockThreshold,
@@ -17,7 +19,9 @@ import {
   Package,
   Layers,
   CheckCircle2,
-  RotateCcw
+  RotateCcw,
+  Calculator,
+  Trash2
 } from 'lucide-react';
 
 interface MenuManageScreenProps {
@@ -46,6 +50,15 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   const [lowStockThreshold, setLowStockThreshold] = useState<number>(() => getLowStockThreshold());
   const [showThresholdConfig, setShowThresholdConfig] = useState(false);
 
+  // Automatic Recipe Cost Calculator states
+  const [recipes, setRecipes] = useState<RecipeMap>(() => loadItemRecipes());
+  const [purchaseCatalog] = useState<PurchaseCatalogItem[]>(() => loadPurchaseCatalog());
+  const [recipeModalItem, setRecipeModalItem] = useState<MenuItem | null>(null);
+  const [draftIngredients, setDraftIngredients] = useState<RecipeIngredientLine[]>([]);
+  const [draftPackaging, setDraftPackaging] = useState<string>('0');
+  const [selectedIngId, setSelectedIngId] = useState<string>(() => loadPurchaseCatalog()[0]?.id || '');
+  const [ingQtyInput, setIngQtyInput] = useState<string>('1');
+
   const [name, setName] = useState('');
   const [priceText, setPriceText] = useState('');
   const [categoryId, setCategoryId] = useState<number>(categories[0]?.id || 1);
@@ -53,6 +66,50 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   const [initialStockText, setInitialStockText] = useState('20');
   const [imageUrl, setImageUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const openRecipeModal = (item: MenuItem) => {
+    const existing = recipes[item.id];
+    setRecipeModalItem(item);
+    setDraftIngredients(existing?.ingredients ? [...existing.ingredients] : []);
+    setDraftPackaging(existing?.packagingCost ? String(existing.packagingCost) : '0');
+    setSelectedIngId(purchaseCatalog[0]?.id || '');
+    setIngQtyInput('1');
+  };
+
+  const handleAddIngredientLine = () => {
+    const cat = purchaseCatalog.find((p) => p.id === selectedIngId);
+    const qty = parseFloat(ingQtyInput);
+    if (!cat || isNaN(qty) || qty <= 0) return;
+    setDraftIngredients((prev) => [
+      ...prev,
+      {
+        id: `ing_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        purchaseItemId: cat.id,
+        name: cat.name,
+        unitHint: cat.unitHint,
+        rate: Number(cat.defaultRate) || 0,
+        qtyUsed: qty
+      }
+    ]);
+    setIngQtyInput('1');
+  };
+
+  const handleSaveRecipe = () => {
+    if (!recipeModalItem) return;
+    const pkg = parseFloat(draftPackaging);
+    const updated: RecipeMap = {
+      ...recipes,
+      [recipeModalItem.id]: {
+        menuItemId: recipeModalItem.id,
+        ingredients: draftIngredients,
+        packagingCost: !isNaN(pkg) && pkg >= 0 ? pkg : 0,
+        updatedAt: Date.now()
+      }
+    };
+    setRecipes(updated);
+    saveItemRecipes(updated);
+    setRecipeModalItem(null);
+  };
 
   const handleThresholdChange = (newVal: number) => {
     const clamped = Math.max(1, Math.min(100, newVal));
@@ -404,10 +461,32 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 mt-1">
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
                       <span className="text-xs font-bold text-[#FF6B35]">
                         ₹{formatPrice(item.price)}
                       </span>
+                      {(() => {
+                        const rCost = calculateRecipeCost(recipes[item.id]);
+                        const marginPct = rCost > 0 && item.price > 0 ? Math.round(((item.price - rCost) / item.price) * 100) : 0;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => openRecipeModal(item)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border transition-colors ${
+                              rCost > 0
+                                ? marginPct < 40
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:text-[#1E1E24]'
+                            }`}
+                          >
+                            <Calculator className="w-2.5 h-2.5" />
+                            <span>
+                              {rCost > 0 ? `Cost ₹${formatPrice(rCost)} (${marginPct}%)` : '+ Recipe Cost'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                       {isLowStock && (
                         <span className="text-[11px] text-amber-700 font-medium">
                           Requires restocking soon
@@ -626,6 +705,148 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
           </div>
         </div>
       )}
+      {/* Automatic Recipe Cost Calculator Modal */}
+      {recipeModalItem && (() => {
+        const pkgNum = parseFloat(draftPackaging) || 0;
+        const ingSum = draftIngredients.reduce((s, l) => s + (Number(l.rate) || 0) * (Number(l.qtyUsed) || 0), 0);
+        const totalCost = Math.round((ingSum + pkgNum) * 100) / 100;
+        const netItemProfit = Math.round((recipeModalItem.price - totalCost) * 100) / 100;
+        const marginPct = recipeModalItem.price > 0 ? Math.round((netItemProfit / recipeModalItem.price) * 100) : 0;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden max-h-[88vh] flex flex-col">
+              <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-[#1E1E24] text-sm">Recipe Cost — {recipeModalItem.name}</h3>
+                  <p className="text-[11px] text-[#6B6B75]">Selling Price: <strong>₹{formatPrice(recipeModalItem.price)}</strong></p>
+                </div>
+                <button type="button" onClick={() => setRecipeModalItem(null)} className="text-neutral-400 hover:text-neutral-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-3">
+                {/* Summary Strip */}
+                <div className="grid grid-cols-3 gap-2 bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8] text-center">
+                  <div>
+                    <span className="text-[10px] text-[#6B6B75] block">Making Cost</span>
+                    <span className="text-sm font-extrabold text-[#1E1E24]">₹{formatPrice(totalCost)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#6B6B75] block">Profit / Item</span>
+                    <span className={`text-sm font-extrabold ${netItemProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                      ₹{formatPrice(netItemProfit)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#6B6B75] block">Margin</span>
+                    <span className={`text-sm font-extrabold ${marginPct >= 45 ? 'text-emerald-700' : marginPct >= 30 ? 'text-amber-600' : 'text-red-600'}`}>
+                      {marginPct}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Add Ingredient from Purchase Catalog */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#1E1E24]">Add Ingredient (Auto-Rate from Purchase)</label>
+                  <div className="flex gap-1.5">
+                    <select
+                      value={selectedIngId}
+                      onChange={(e) => setSelectedIngId(e.target.value)}
+                      className="flex-1 min-w-0 px-2.5 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-semibold text-[#1E1E24]"
+                    >
+                      {purchaseCatalog.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (₹{p.defaultRate}/{p.unitHint})
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      step="any"
+                      value={ingQtyInput}
+                      onChange={(e) => setIngQtyInput(e.target.value)}
+                      placeholder="Qty"
+                      className="w-16 px-2 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-center"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddIngredientLine}
+                      className="px-3 py-2 rounded-xl bg-[#1E1E24] text-white text-xs font-bold shrink-0"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-[#6B6B75]">
+                    Tip: For 150g of a 1kg pack, enter <strong>0.15</strong>; for 1 bun from a 4-pc pack, enter <strong>0.25</strong>.
+                  </p>
+                </div>
+
+                {/* Ingredient Lines */}
+                <div className="space-y-1.5">
+                  {draftIngredients.length === 0 ? (
+                    <p className="text-xs text-[#6B6B75] text-center py-3 bg-[#F8F9FA] rounded-xl border border-dashed border-[#E2E4E8]">
+                      No ingredients added yet. Select raw material above.
+                    </p>
+                  ) : (
+                    draftIngredients.map((line) => (
+                      <div key={line.id} className="flex items-center justify-between gap-2 bg-[#F8F9FA] p-2 rounded-xl border border-[#E2E4E8] text-xs">
+                        <div className="min-w-0 flex-1">
+                          <span className="font-bold text-[#1E1E24] block truncate">{line.name}</span>
+                          <span className="text-[10px] text-[#6B6B75]">
+                            {line.qtyUsed} × ₹{line.rate} ({line.unitHint})
+                          </span>
+                        </div>
+                        <span className="font-bold text-[#1E1E24] shrink-0">
+                          ₹{formatPrice(line.qtyUsed * line.rate)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDraftIngredients((prev) => prev.filter((x) => x.id !== line.id))}
+                          className="text-red-500 p-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Packaging / Box / Fuel Cost */}
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Packaging / Gas / Extra Cost (₹)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={draftPackaging}
+                    onChange={(e) => setDraftPackaging(e.target.value)}
+                    placeholder="e.g. 8"
+                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 border-t border-[#E2E4E8] flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecipeModalItem(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveRecipe}
+                  className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold"
+                >
+                  Save Recipe Cost
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
