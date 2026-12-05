@@ -56,6 +56,7 @@ export function App() {
   }, []);
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
+  const [isAiModalOpen, setIsAiModalOpen] = useState<boolean>(false);
 
   // Initialize data from storage
   useEffect(() => {
