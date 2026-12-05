@@ -55,6 +55,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   ]);
 
   const analytics = useMemo(() => {
+    try {
     const now = new Date();
     const curMonth = getMonthKey(now.getTime());
     const prevMonth = getPrevMonthKey(curMonth);
@@ -72,8 +73,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
 
     // Current & Previous month bills
-    const curBills = bills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === curMonth);
-    const prevBills = bills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === prevMonth);
+    const safeBills = Array.isArray(bills) ? bills : [];
+    const safeMenu = Array.isArray(menuItems) ? menuItems : [];
+    const safeStaff = Array.isArray(staffList) ? staffList : [];
+    const safeKhata = Array.isArray(staffKhata) ? staffKhata : [];
+    const safeSalPay = Array.isArray(salaryPayments) ? salaryPayments : [];
+    const curBills = safeBills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === curMonth);
+    const prevBills = safeBills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === prevMonth);
 
     const curSales = curBills.reduce((s, b) => s + (Number(b.bill.totalAmount) || 0), 0);
     const prevSales = prevBills.reduce((s, b) => s + (Number(b.bill.totalAmount) || 0), 0);
@@ -88,11 +94,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
 
     // Staff Khata + Salary paid for curMonth
-    const curStaffKhata = staffKhata
+    const curStaffKhata = safeKhata
       .filter((k) => k.dateStr && k.dateStr.startsWith(curMonth))
       .reduce((s, k) => s + (Number(k.amount) || 0), 0);
 
-    const curSalaryPaid = salaryPayments
+    const curSalaryPaid = safeSalPay
       .filter((p) => p.month === curMonth)
       .reduce((s, p) => s + (Number(p.netPaid) || 0), 0);
 
@@ -112,7 +118,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       }
     > = {};
 
-    for (const m of menuItems) {
+    for (const m of safeMenu) {
       const rec = recipes[m.id];
       const cost = calculateRecipeCost(rec);
       itemStats[m.name.toLowerCase()] = {
@@ -188,8 +194,26 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       curSalaryPaid,
       netProfit,
       itemStats: Object.values(itemStats),
-      staffCount: staffList.length
+      staffCount: safeStaff.length
     };
+    } catch {
+      return {
+        curMonth: "",
+        prevMonth: "",
+        curSales: 0,
+        prevSales: 0,
+        curBillsCount: 0,
+        prevBillsCount: 0,
+        curPurchase: 0,
+        estimatedRecipeCogs: 0,
+        materialCostUsed: 0,
+        curStaffKhata: 0,
+        curSalaryPaid: 0,
+        netProfit: 0,
+        itemStats: [],
+        staffCount: 0
+      };
+    }
   }, [bills, menuItems, staffList]);
 
   const generateAnswer = (rawQ: string): string => {
@@ -320,7 +344,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     setQuery('');
   };
 
-  if (!isOpen) return null;
 
   const QUICK_PROMPTS = [
     { label: 'Is month kitna profit hua?', icon: IndianRupee },

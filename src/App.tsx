@@ -323,13 +323,15 @@ export function App() {
         isOpen={isPrinterModalOpen}
         onClose={() => setIsPrinterModalOpen(false)}
       />
-      <AiAssistantModal
-        isOpen={isAiModalOpen}
-        onClose={() => setIsAiModalOpen(false)}
-        bills={bills}
-        menuItems={menuItems}
-        staffList={staffList}
-      />
+      {isAiModalOpen && (
+        <AiAssistantModal
+          isOpen={isAiModalOpen}
+          onClose={() => setIsAiModalOpen(false)}
+          bills={bills}
+          menuItems={menuItems}
+          staffList={staffList}
+        />
+      )}
     </div>
   );
 }
