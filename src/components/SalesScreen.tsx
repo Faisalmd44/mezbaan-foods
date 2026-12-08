@@ -10,8 +10,11 @@ import {
 import {
   loadRecipeRawUnits,
   saveRecipeRawUnits,
-  RecipeRawUnitItem
+  RecipeRawUnitItem,
+  loadItemRecipes,
+  calculateRecipeCost
 } from '../utils/recipeCosting';
+import { loadStaffKhata } from '../utils/staffKhata';
 import {
   loadCustomerKhata,
   addCustomerKhataTx,
@@ -263,6 +266,74 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       count: displayedBills.length
     };
   }, [displayedBills]);
+
+  const [extraOverheadInput, setExtraOverheadInput] = useState<string>(() => {
+    return localStorage.getItem('mezbaan_profit_overhead_v1') || '0';
+  });
+
+  const profitAndPartnerMetrics = useMemo(() => {
+    const recipes = loadItemRecipes();
+    let recipeMakingCost = 0;
+
+    for (const entry of displayedBills) {
+      const items = Array.isArray(entry.items) ? entry.items : [];
+      for (const line of items) {
+        const menuId = Number((line as any).menuItemId ?? (line as any).id ?? 0);
+        const qty = Number((line as any).quantity ?? (line as any).qty ?? 0);
+        const unitRecipeCost = calculateRecipeCost(recipes[menuId]);
+        recipeMakingCost += unitRecipeCost * qty;
+      }
+    }
+
+    // Match Staff Khata & Salary payments within the displayedBills date window
+    const khataState = loadStaffKhata();
+    const validDates = new Set<string>();
+    for (const entry of displayedBills) {
+      const ts = Number(entry.bill?.createdAt || 0);
+      if (ts > 0) {
+        const d = new Date(ts);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        validDates.add(key);
+      }
+    }
+
+    // Also include today or current month keys when filter is active even if 0 bills
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    if (selectedDayKey) validDates.add(selectedDayKey);
+    else if (dateFilter === 'today') validDates.add(todayKey);
+
+    const matchDate = (dateStr?: string) => {
+      if (!dateStr) return false;
+      if (dateFilter === 'all' && !selectedDayKey) return true;
+      if (dateFilter === 'month' && !selectedDayKey) return dateStr.startsWith(monthPrefix);
+      return validDates.has(dateStr);
+    };
+
+    const staffKhataCost = (Array.isArray(khataState.entries) ? khataState.entries : [])
+      .filter((e) => matchDate(e.date))
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+    const staffSalaryCost = (Array.isArray(khataState.salaryPayments) ? khataState.salaryPayments : [])
+      .filter((p) => matchDate(p.paidDate))
+      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+    const overhead = Math.max(0, parseFloat(extraOverheadInput) || 0);
+    const totalExpenses = recipeMakingCost + staffKhataCost + staffSalaryCost + overhead;
+    const netProfit = scopeMetrics.total - totalExpenses;
+    const partnerShare5 = netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0;
+    const ownerShare95 = netProfit > 0 ? Math.round((netProfit - partnerShare5) * 100) / 100 : netProfit;
+
+    return {
+      recipeMakingCost: Math.round(recipeMakingCost * 100) / 100,
+      staffExpense: Math.round((staffKhataCost + staffSalaryCost) * 100) / 100,
+      overhead,
+      netProfit: Math.round(netProfit * 100) / 100,
+      partnerShare5,
+      ownerShare95
+    };
+  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, extraOverheadInput]);
 
   const selectedDayData = useMemo(() => {
     if (!selectedDayKey) return null;
@@ -1352,6 +1423,69 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             </button>
           ))}
         </div>
+
+      {/* Net Profit & Partner 5% Share Card (Auto-updates with Today / Week / Month / All Time filter) */}
+      <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs mb-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B6B75]">
+              {selectedDayKey
+                ? `Profit & Partner Share (${selectedDayKey})`
+                : dateFilter === 'today'
+                ? "Today's Net Profit & Partner (5%)"
+                : dateFilter === 'week'
+                ? "This Week Profit & Partner (5%)"
+                : dateFilter === 'month'
+                ? "Monthly Net Profit & Partner (5%)"
+                : "All-Time Net Profit & Partner (5%)"}
+            </span>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className={`text-xl font-extrabold ${profitAndPartnerMetrics.netProfit >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                ₹{formatPrice(profitAndPartnerMetrics.netProfit)}
+              </span>
+              <span className="text-[11px] text-[#6B6B75]">Net Profit</span>
+            </div>
+          </div>
+
+          <div className="bg-[#FF6B35]/10 border border-[#FF6B35]/30 rounded-xl px-3 py-2 text-right">
+            <span className="block text-[10px] font-bold uppercase text-[#FF6B35]">Partner Share (5%)</span>
+            <span className="text-base font-extrabold text-[#1E1E24]">
+              ₹{formatPrice(profitAndPartnerMetrics.partnerShare5)}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E4E8]/70 text-[11px]">
+          <div className="bg-[#F8F9FA] rounded-xl p-2">
+            <span className="text-[#6B6B75] block">Recipe Cost</span>
+            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.recipeMakingCost)}</span>
+          </div>
+          <div className="bg-[#F8F9FA] rounded-xl p-2">
+            <span className="text-[#6B6B75] block">Staff / Salary</span>
+            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.staffExpense)}</span>
+          </div>
+          <div className="bg-[#F8F9FA] rounded-xl p-2">
+            <span className="text-[#6B6B75] block">Owner (95%)</span>
+            <span className="font-bold text-emerald-700">₹{formatPrice(profitAndPartnerMetrics.ownerShare95)}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+          <span className="text-[#6B6B75]">Other Fixed Expense / Rent / Gas (₹):</span>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={extraOverheadInput}
+            onChange={(e) => {
+              setExtraOverheadInput(e.target.value);
+              localStorage.setItem('mezbaan_profit_overhead_v1', e.target.value);
+            }}
+            placeholder="0"
+            className="w-24 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
+          />
+        </div>
+      </div>
 
       {/* Recharts Bar Chart Card: Revenue Per Day for Current Week */}
       <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 sm:p-5 shadow-xs mb-5">

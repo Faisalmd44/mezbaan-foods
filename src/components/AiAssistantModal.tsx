@@ -193,6 +193,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       curStaffKhata,
       curSalaryPaid,
       netProfit,
+      partnerShare5: netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0,
       itemStats: Object.values(itemStats),
       staffCount: safeStaff.length
     };
@@ -210,6 +211,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         curStaffKhata: 0,
         curSalaryPaid: 0,
         netProfit: 0,
+        partnerShare5: 0,
         itemStats: [],
         staffCount: 0
       };
@@ -325,7 +327,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     return [
       `📌 Mezbaan Live Snapshot (${analytics.curMonth}):`,
       `• Sales: ₹${formatPrice(analytics.curSales)} (${analytics.curBillsCount} bills)`,
-      `• Net Profit: ₹${formatPrice(analytics.netProfit)}`,
+      `• Net Profit: ₹${formatPrice(analytics.netProfit)}\n• Partner Share (5%): ₹${formatPrice(analytics.partnerShare5)} (Owner 95%: ₹${formatPrice(Math.max(0, analytics.netProfit - analytics.partnerShare5))})`,
       `• Active Staff: ${analytics.staffCount}`,
       'Aap pooch sakte hain: "Is month kitna profit hua?", "Sabse profitable item kaunsa hai?", "Pichhle month se sales kyun kam hui?", ya "Kis item ka price badhana chahiye?"'
     ].join('\n');
