@@ -101,6 +101,34 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     return lines.join('\n');
   };
 
+  const handleWhatsAppShare = () => {
+    const gstinText = receipt.gstin !== undefined ? receipt.gstin.trim() : '07AAAAA0000A1Z5';
+    const itemLines = receipt.lines
+      .map((line) => `• ${line.name} x${line.qty} — ₹${formatPrice(line.lineTotal)}`)
+      .join("\n");
+
+    const msg = [
+      `*MEZBAAN — Order Invoice*`,
+      `Fast Food & Quick Bites`,
+      gstinText ? `GSTIN: ${gstinText}` : "",
+      `Bill No: *${receipt.billNumber}*`,
+      receipt.customerName ? `Customer: *${receipt.customerName}*` : "",
+      `--------------------------------`,
+      itemLines,
+      `--------------------------------`,
+      `Subtotal: ₹${formatPrice(receipt.subtotal)}`,
+      receipt.discountAmount > 0 ? `Discount: -₹${formatPrice(receipt.discountAmount)}` : "",
+      receipt.taxRate > 0 && receipt.taxAmount > 0 ? `GST (${receipt.taxRate}%): ₹${formatPrice(receipt.taxAmount)}` : "",
+      `*TOTAL: ₹${formatPrice(receipt.total)}*`,
+      `Payment: ${receipt.paymentMode}`,
+      `\nThank you for dining with MEZBAAN!`
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+  };
+
   const handleCopyOrShare = async () => {
     const text = buildShareText();
     if (navigator.share) {
@@ -111,7 +139,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         });
         return;
       } catch {
-        // Fallback to clipboard
+        // Fallback to WhatsApp + clipboard
       }
     }
 
@@ -119,9 +147,8 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback
-    }
+    } catch {}
+    handleWhatsAppShare();
   };
 
   const activePrinterName = printerState.activePrinter
@@ -259,26 +286,36 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           <ReceiptView receipt={receipt} paperWidth={paperWidth} />
         </div>
 
-        {/* Modal Footer: Two clear buttons side-by-side */}
-        <div className="p-4 bg-white border-t border-[#E2E4E8] flex gap-3">
-          {/* Button 1: Print Receipt via Bluetooth (Primary Button) */}
+        {/* Modal Footer: Print, WhatsApp Share & Done */}
+        <div className="p-3.5 bg-white border-t border-[#E2E4E8] flex gap-2">
+          {/* Button 1: Print Receipt via Bluetooth */}
           <button
             type="button"
             onClick={handleBluetoothPrint}
             disabled={isPrinting}
-            className="flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#FF6B35] text-white font-bold text-sm hover:bg-[#e85d29] active:scale-[0.98] transition-all shadow-md"
+            className="flex-1 flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-[#FF6B35] text-white font-bold text-xs sm:text-sm hover:bg-[#e85d29] active:scale-[0.98] transition-all shadow-md"
           >
-            <Printer className={`w-4 h-4 ${isPrinting ? 'animate-pulse' : ''}`} />
-            <span>{isPrinting ? 'Printing...' : 'Print Receipt'}</span>
+            <Printer className={`w-4 h-4 shrink-0 ${isPrinting ? 'animate-pulse' : ''}`} />
+            <span>{isPrinting ? 'Printing...' : 'Print'}</span>
           </button>
 
-          {/* Button 2: Done / New Sale (Closes dialog and resets cart) */}
+          {/* Button 2: Share Invoice on WhatsApp */}
+          <button
+            type="button"
+            onClick={handleWhatsAppShare}
+            className="flex-1 flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-[#25D366] text-white font-bold text-xs sm:text-sm hover:bg-[#1ebe5d] active:scale-[0.98] transition-all shadow-md"
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span>WhatsApp</span>
+          </button>
+
+          {/* Button 3: Done / New Sale */}
           <button
             type="button"
             onClick={handleDoneNewSale}
-            className="flex-1 flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-[#1A1B20] text-white font-bold text-sm hover:bg-black active:scale-[0.98] transition-all shadow-md"
+            className="flex-1 flex items-center justify-center gap-1 py-3 px-2.5 rounded-xl bg-[#1A1B20] text-white font-bold text-xs sm:text-sm hover:bg-black active:scale-[0.98] transition-all shadow-md"
           >
-            <span>Done / New Sale</span>
+            <span>Done</span>
           </button>
         </div>
       </div>
