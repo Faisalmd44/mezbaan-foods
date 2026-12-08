@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Category, MenuItem } from '../types';
 import { formatPrice } from '../utils/format';
-import { loadPurchaseCatalog, PurchaseCatalogItem } from '../utils/dailyPurchase';
-import { loadItemRecipes, saveItemRecipes, calculateRecipeCost, RecipeMap, RecipeIngredientLine } from '../utils/recipeCosting';
+import { loadItemRecipes, saveItemRecipes, calculateRecipeCost, loadRecipeRawUnits, RecipeRawUnitItem, RecipeMap, RecipeIngredientLine } from '../utils/recipeCosting';
 import { FoodItemImage } from './FoodItemImage';
 import {
   getLowStockThreshold,
@@ -52,11 +51,11 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
 
   // Automatic Recipe Cost Calculator states
   const [recipes, setRecipes] = useState<RecipeMap>(() => loadItemRecipes());
-  const [purchaseCatalog] = useState<PurchaseCatalogItem[]>(() => loadPurchaseCatalog());
+  const [rawUnitCatalog, setRawUnitCatalog] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
   const [recipeModalItem, setRecipeModalItem] = useState<MenuItem | null>(null);
   const [draftIngredients, setDraftIngredients] = useState<RecipeIngredientLine[]>([]);
   const [draftPackaging, setDraftPackaging] = useState<string>('0');
-  const [selectedIngId, setSelectedIngId] = useState<string>(() => loadPurchaseCatalog()[0]?.id || '');
+  const [selectedIngId, setSelectedIngId] = useState<string>(() => loadRecipeRawUnits()[0]?.id || '');
   const [ingQtyInput, setIngQtyInput] = useState<string>('1');
 
   const [name, setName] = useState('');
@@ -68,16 +67,18 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const openRecipeModal = (item: MenuItem) => {
+    const latestUnits = loadRecipeRawUnits();
+    setRawUnitCatalog(latestUnits);
     const existing = recipes[item.id];
     setRecipeModalItem(item);
     setDraftIngredients(existing?.ingredients ? [...existing.ingredients] : []);
     setDraftPackaging(existing?.packagingCost ? String(existing.packagingCost) : '0');
-    setSelectedIngId(purchaseCatalog[0]?.id || '');
+    setSelectedIngId(latestUnits[0]?.id || '');
     setIngQtyInput('1');
   };
 
   const handleAddIngredientLine = () => {
-    const cat = purchaseCatalog.find((p) => p.id === selectedIngId);
+    const cat = rawUnitCatalog.find((p) => p.id === selectedIngId);
     const qty = parseFloat(ingQtyInput);
     if (!cat || isNaN(qty) || qty <= 0) return;
     setDraftIngredients((prev) => [
@@ -86,8 +87,8 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
         id: `ing_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         purchaseItemId: cat.id,
         name: cat.name,
-        unitHint: cat.unitHint,
-        rate: Number(cat.defaultRate) || 0,
+        unitHint: cat.unit,
+        rate: Number(cat.unitRate) || 0,
         qtyUsed: qty
       }
     ]);
@@ -756,9 +757,9 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
                       onChange={(e) => setSelectedIngId(e.target.value)}
                       className="flex-1 min-w-0 px-2.5 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-semibold text-[#1E1E24]"
                     >
-                      {purchaseCatalog.map((p) => (
+                      {rawUnitCatalog.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} (₹{p.defaultRate}/{p.unitHint})
+                          {p.name} (₹{p.unitRate} / {p.unit})
                         </option>
                       ))}
                     </select>
@@ -779,7 +780,7 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
                     </button>
                   </div>
                   <p className="text-[10px] text-[#6B6B75]">
-                    Tip: For 150g of a 1kg pack, enter <strong>0.15</strong>; for 1 bun from a 4-pc pack, enter <strong>0.25</strong>.
+                    Rates are synced from <strong>Sales → Purchase → Recipe Unit Rates</strong> (single piece/portion rates).
                   </p>
                 </div>
 

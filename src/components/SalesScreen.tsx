@@ -8,6 +8,11 @@ import {
   DailyPurchaseLedger
 } from '../utils/dailyPurchase';
 import {
+  loadRecipeRawUnits,
+  saveRecipeRawUnits,
+  RecipeRawUnitItem
+} from '../utils/recipeCosting';
+import {
   loadCustomerKhata,
   addCustomerKhataTx,
   deleteCustomerKhataTx,
@@ -78,6 +83,12 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [purchaseLedger, setPurchaseLedger] = useState<DailyPurchaseLedger>(() => loadPurchaseLedger());
   const [purchaseSearch, setPurchaseSearch] = useState<string>('');
   const [onlyPurchasedFilter, setOnlyPurchasedFilter] = useState<boolean>(false);
+  const [purchaseSubTab, setPurchaseSubTab] = useState<'DAILY' | 'RECIPE_RATES'>('DAILY');
+  const [recipeRawUnits, setRecipeRawUnits] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
+  const [rawUnitSearch, setRawUnitSearch] = useState('');
+  const [newRawName, setNewRawName] = useState('');
+  const [newRawUnit, setNewRawUnit] = useState('1 pc');
+  const [newRawRate, setNewRawRate] = useState('');
   const [showAddPurchaseRow, setShowAddPurchaseRow] = useState<boolean>(false);
   const [newRowName, setNewRowName] = useState<string>('');
   const [newRowUnit, setNewRowUnit] = useState<string>('pack');
@@ -961,6 +972,173 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                 </div>
               </div>
 
+              {/* Purchase Sub-Folder Switcher: Daily Purchase vs Recipe Single Unit Rates */}
+              <div className="grid grid-cols-2 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E2E4E8] shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => setPurchaseSubTab('DAILY')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                    purchaseSubTab === 'DAILY'
+                      ? 'bg-[#1E1E24] text-white shadow-xs'
+                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
+                  }`}
+                >
+                  Daily Purchase Ledger
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPurchaseSubTab('RECIPE_RATES')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    purchaseSubTab === 'RECIPE_RATES'
+                      ? 'bg-[#FF6B35] text-white shadow-xs'
+                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
+                  }`}
+                >
+                  <span>Recipe Unit Rates</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${purchaseSubTab === 'RECIPE_RATES' ? 'bg-white/20 text-white' : 'bg-[#F8F9FA] text-[#1E1E24]'}`}>
+                    {recipeRawUnits.length}
+                  </span>
+                </button>
+              </div>
+
+              {purchaseSubTab === 'RECIPE_RATES' ? (
+                <div className="space-y-3">
+                  <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900">
+                    <div className="font-bold">Single Raw Material Rates (For Recipe Cost Calculator)</div>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      Yahan 1 piece / 1 portion ka rate dalein (jaise Veg Patty ₹15, Burger Bun ₹10). Menu tab ke <strong>+ Recipe Cost</strong> mein yahi single rates automatically select honge!
+                    </p>
+                  </div>
+
+                  {/* Add New Single Raw Material Form */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newRawName.trim()) return;
+                      const rateNum = parseFloat(newRawRate);
+                      const created: RecipeRawUnitItem = {
+                        id: 'ru_' + Date.now(),
+                        name: newRawName.trim(),
+                        unit: newRawUnit.trim() || '1 pc',
+                        unitRate: !isNaN(rateNum) && rateNum >= 0 ? rateNum : 0
+                      };
+                      const updated = [created, ...recipeRawUnits];
+                      setRecipeRawUnits(updated);
+                      saveRecipeRawUnits(updated);
+                      setNewRawName('');
+                      setNewRawUnit('1 pc');
+                      setNewRawRate('');
+                    }}
+                    className="bg-white rounded-2xl border border-[#E2E4E8] p-3 shadow-xs space-y-2"
+                  >
+                    <div className="text-xs font-bold text-[#1E1E24]">+ Add Single Raw Material Rate</div>
+                    <div className="grid grid-cols-12 gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={newRawName}
+                        onChange={(e) => setNewRawName(e.target.value)}
+                        placeholder="Name (e.g. Veg Patty)"
+                        className="col-span-5 px-2.5 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                      />
+                      <input
+                        type="text"
+                        value={newRawUnit}
+                        onChange={(e) => setNewRawUnit(e.target.value)}
+                        placeholder="Unit (1 pc)"
+                        className="col-span-4 px-2.5 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        required
+                        value={newRawRate}
+                        onChange={(e) => setNewRawRate(e.target.value)}
+                        placeholder="₹ Rate"
+                        className="col-span-3 px-2 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-center text-[#1E1E24]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-2 rounded-xl bg-[#1E1E24] text-white text-xs font-bold hover:bg-black"
+                    >
+                      Save Single Raw Rate
+                    </button>
+                  </form>
+
+                  {/* Search single raw items */}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={rawUnitSearch}
+                      onChange={(e) => setRawUnitSearch(e.target.value)}
+                      placeholder="Search single raw material..."
+                      className="w-full pl-8 pr-3 py-2 bg-white border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
+                    />
+                  </div>
+
+                  {/* Single Raw Material List */}
+                  <div className="bg-white rounded-2xl border border-[#E2E4E8] overflow-hidden shadow-xs">
+                    <div className="grid grid-cols-12 gap-1 px-3 py-2 bg-[#F8F9FA] border-b border-[#E2E4E8] text-[10px] font-bold uppercase text-[#6B6B75]">
+                      <div className="col-span-6">Raw Material</div>
+                      <div className="col-span-4 text-center">Single Rate (₹)</div>
+                      <div className="col-span-2 text-right">Action</div>
+                    </div>
+
+                    <div className="divide-y divide-[#E2E4E8]/70">
+                      {recipeRawUnits
+                        .filter((r) =>
+                          r.name.toLowerCase().includes(rawUnitSearch.trim().toLowerCase())
+                        )
+                        .map((ru) => (
+                          <div
+                            key={ru.id}
+                            className="grid grid-cols-12 gap-1.5 items-center px-3 py-2.5 text-xs"
+                          >
+                            <div className="col-span-6 pr-1">
+                              <div className="font-bold text-[#1E1E24] leading-snug">{ru.name}</div>
+                              <div className="text-[10px] text-[#6B6B75]">{ru.unit}</div>
+                            </div>
+
+                            <div className="col-span-4">
+                              <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={ru.unitRate}
+                                onChange={(e) => {
+                                  const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
+                                  const updated = recipeRawUnits.map((x) =>
+                                    x.id === ru.id ? { ...x, unitRate: isNaN(val) ? 0 : val } : x
+                                  );
+                                  setRecipeRawUnits(updated);
+                                  saveRecipeRawUnits(updated);
+                                }}
+                                className="w-full px-2 py-1.5 text-center bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg text-xs font-bold text-[#1E1E24]"
+                              />
+                            </div>
+
+                            <div className="col-span-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = recipeRawUnits.filter((x) => x.id !== ru.id);
+                                  setRecipeRawUnits(updated);
+                                  saveRecipeRawUnits(updated);
+                                }}
+                                className="text-[11px] font-bold text-red-500 hover:text-red-700 px-1.5 py-1"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* Search, Filter & Add New Row Controls */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[160px]">
@@ -1138,6 +1316,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                   </div>
                 </div>
               </div>
+                </>
+              )}
             </div>
           );
         })()}

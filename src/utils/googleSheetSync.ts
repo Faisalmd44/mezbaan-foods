@@ -32,6 +32,8 @@ function buildCompactBackupJSON(): string {
     const khataRaw = localStorage.getItem('mezbaan_staff_khata_entries');
     if (khataRaw) parsed.staffKhata = JSON.parse(khataRaw);
     const recRaw = localStorage.getItem('mezbaan_item_recipes_v1');
+    const rawUnitsStr = localStorage.getItem('mezbaan_recipe_raw_units_v1');
+    if (rawUnitsStr) parsed.recipeRawUnits = JSON.parse(rawUnitsStr);
     if (recRaw) parsed.itemRecipes = JSON.parse(recRaw);
     const salPayRaw = localStorage.getItem('mezbaan_staff_salary_payments');
     if (salPayRaw) parsed.salaryPayments = JSON.parse(salPayRaw);
