@@ -3,6 +3,12 @@ import { ReceiptData, PaperWidth } from '../types';
 import { ReceiptView } from './ReceiptView';
 import { Printer, Share2, Check, X, FileText, ChevronDown } from 'lucide-react';
 import { formatPrice } from '../utils/format';
+import { generateReceiptPngDataUrl } from '../utils/receiptImageGenerator';
+import { registerPlugin } from '@capacitor/core';
+
+const ShareImage = registerPlugin<{
+  sharePng: (opts: { base64Data: string; fileName: string; title: string; text?: string }) => Promise<{ shared: boolean }>;
+}>('ShareImage');
 import {
   bluetoothPrinterService,
   BluetoothPrinter
@@ -101,32 +107,48 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
     return lines.join('\n');
   };
 
-  const handleWhatsAppShare = () => {
-    const gstinText = receipt.gstin !== undefined ? receipt.gstin.trim() : '07AAAAA0000A1Z5';
-    const itemLines = receipt.lines
-      .map((line) => `• ${line.name} x${line.qty} — ₹${formatPrice(line.lineTotal)}`)
-      .join("\n");
+  const handleShareReceiptImage = async () => {
+    try {
+      const pngDataUrl = await generateReceiptPngDataUrl(receipt);
+      const caption = `Mezbaan Invoice ${receipt.billNumber} — Total: ₹${formatPrice(receipt.total)}`;
 
-    const msg = [
-      `*MEZBAAN — Order Invoice*`,
-      `Fast Food & Quick Bites`,
-      gstinText ? `GSTIN: ${gstinText}` : "",
-      `Bill No: *${receipt.billNumber}*`,
-      receipt.customerName ? `Customer: *${receipt.customerName}*` : "",
-      `--------------------------------`,
-      itemLines,
-      `--------------------------------`,
-      `Subtotal: ₹${formatPrice(receipt.subtotal)}`,
-      receipt.discountAmount > 0 ? `Discount: -₹${formatPrice(receipt.discountAmount)}` : "",
-      receipt.taxRate > 0 && receipt.taxAmount > 0 ? `GST (${receipt.taxRate}%): ₹${formatPrice(receipt.taxAmount)}` : "",
-      `*TOTAL: ₹${formatPrice(receipt.total)}*`,
-      `Payment: ${receipt.paymentMode}`,
-      `\nThank you for dining with MEZBAAN!`
-    ]
-      .filter(Boolean)
-      .join("\n");
+      // Try native Android Capacitor ShareImage plugin first (sends real PNG image to WhatsApp)
+      try {
+        await ShareImage.sharePng({
+          base64Data: pngDataUrl,
+          fileName: `${receipt.billNumber || 'Mezbaan_Receipt'}.png`,
+          title: `Share Receipt ${receipt.billNumber}`,
+          text: caption
+        });
+        return;
+      } catch {
+        // Fallback to Web Share API with PNG File if running in mobile browser
+      }
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+      const res = await fetch(pngDataUrl);
+      const blob = await res.blob();
+      const file = new File([blob], `${receipt.billNumber || 'Mezbaan_Receipt'}.png`, {
+        type: 'image/png'
+      });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Mezbaan Bill ${receipt.billNumber}`,
+          text: caption
+        });
+        return;
+      }
+
+      // Desktop / fallback download PNG
+      const link = document.createElement('a');
+      link.href = pngDataUrl;
+      link.download = `${receipt.billNumber || 'Mezbaan_Receipt'}.png`;
+      link.click();
+    } catch {
+      const text = buildShareText();
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+    }
   };
 
   const handleCopyOrShare = async () => {
@@ -171,7 +193,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
             {/* Share / Copy quick button */}
             <button
               type="button"
-              onClick={handleCopyOrShare}
+              onClick={handleShareReceiptImage}
               title="Share or copy receipt text"
               className="p-1.5 rounded-lg border border-[#E2E4E8] text-[#1E1E24] hover:bg-neutral-100 transition-colors flex items-center gap-1 text-xs"
             >
@@ -302,7 +324,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           {/* Button 2: Share Invoice on WhatsApp */}
           <button
             type="button"
-            onClick={handleWhatsAppShare}
+            onClick={handleShareReceiptImage}
             className="flex-1 flex items-center justify-center gap-1.5 py-3 px-2.5 rounded-xl bg-[#25D366] text-white font-bold text-xs sm:text-sm hover:bg-[#1ebe5d] active:scale-[0.98] transition-all shadow-md"
           >
             <Share2 className="w-4 h-4 shrink-0" />

@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(android.os.Bundle savedInstanceState) {
         registerPlugin(BluetoothSppPlugin.class);
         registerPlugin(BackupPlugin.class);
+        registerPlugin(ShareImagePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
