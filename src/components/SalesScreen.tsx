@@ -15,6 +15,7 @@ import {
   calculateRecipeCost
 } from '../utils/recipeCosting';
 import { loadStaffKhata } from '../utils/staffKhata';
+import { MENU_ITEMS } from '../data/menuData';
 import {
   loadCustomerKhata,
   addCustomerKhataTx,
@@ -274,6 +275,28 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
 
   const profitAndPartnerMetrics = useMemo(() => {
     const recipes = loadItemRecipes();
+
+    // Build normalized name -> recipe lookup so historical bills & renamed/reset IDs always match!
+    const recipeByName: Record<string, any> = {};
+    try {
+      const savedMenuRaw = localStorage.getItem('mezbaan_menu_items_v1');
+      const activeMenu = savedMenuRaw ? JSON.parse(savedMenuRaw) : MENU_ITEMS;
+      if (Array.isArray(activeMenu)) {
+        for (const m of activeMenu) {
+          const rec = recipes[Number(m.id)];
+          if (rec && m.name) {
+            recipeByName[String(m.name).trim().toLowerCase()] = rec;
+          }
+        }
+      }
+    } catch {}
+    for (const m of MENU_ITEMS) {
+      const rec = recipes[Number(m.id)];
+      if (rec && m.name && !recipeByName[String(m.name).trim().toLowerCase()]) {
+        recipeByName[String(m.name).trim().toLowerCase()] = rec;
+      }
+    }
+
     let recipeMakingCost = 0;
     const itemBreakdownMap: Record<string, { name: string; qtySold: number; unitCost: number; totalCost: number; hasRecipe: boolean }> = {};
 
@@ -282,8 +305,9 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       for (const line of items) {
         const menuId = Number((line as any).menuItemId ?? (line as any).id ?? 0);
         const itemName = String((line as any).itemName || (line as any).name || `Item #${menuId}`);
+        const normName = itemName.trim().toLowerCase();
         const qty = Number((line as any).quantity ?? (line as any).qty ?? 0);
-        const recipe = recipes[menuId];
+        const recipe = recipes[menuId] || recipeByName[normName];
         const unitRecipeCost = calculateRecipeCost(recipe);
         const lineCost = unitRecipeCost * qty;
         recipeMakingCost += lineCost;
