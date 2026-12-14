@@ -577,7 +577,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     }
                     if (parsed.staffKhata) localStorage.setItem("mezbaan_staff_khata_entries", JSON.stringify(parsed.staffKhata));
                     if (parsed.customerKhata) localStorage.setItem("mezbaan_customer_khata_tx", JSON.stringify(parsed.customerKhata));
-                    if (parsed.attendance) localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(parsed.attendance));
+                    if (parsed.attendance || parsed.attendanceByName) {
+                      const restoredAtt: Record<string, Record<number, string>> =
+                        parsed.attendance && typeof parsed.attendance === "object" ? { ...parsed.attendance } : {};
+                      if (parsed.attendanceByName && typeof parsed.attendanceByName === "object") {
+                        let currentStaff: any[] = [];
+                        try {
+                          currentStaff = JSON.parse(localStorage.getItem("mezbaan_staff") || "[]");
+                        } catch {}
+                        if (!Array.isArray(currentStaff) || currentStaff.length === 0) {
+                          currentStaff = Array.isArray(parsed.staff) ? parsed.staff : [];
+                        }
+                        const nameToId: Record<string, number> = {};
+                        for (const s of currentStaff) {
+                          if (s && s.name && s.id !== undefined) {
+                            nameToId[String(s.name).trim().toLowerCase()] = Number(s.id);
+                          }
+                        }
+                        for (const [dateKey, nameMap] of Object.entries(parsed.attendanceByName as Record<string, Record<string, string>>)) {
+                          if (!restoredAtt[dateKey]) restoredAtt[dateKey] = {};
+                          for (const [sName, status] of Object.entries(nameMap || {})) {
+                            const matchedId = nameToId[String(sName).trim().toLowerCase()];
+                            if (matchedId !== undefined) {
+                              restoredAtt[dateKey][matchedId] = status;
+                            }
+                          }
+                        }
+                      }
+                      localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(restoredAtt));
+                    }
                     if (parsed.salaryPayments) localStorage.setItem("mezbaan_staff_salary_payments", JSON.stringify(parsed.salaryPayments));
                     if (parsed.itemRecipes) localStorage.setItem("mezbaan_item_recipes_v1", JSON.stringify(parsed.itemRecipes));
                     if (parsed.recipeRawUnits) localStorage.setItem("mezbaan_recipe_raw_units_v1", JSON.stringify(parsed.recipeRawUnits));

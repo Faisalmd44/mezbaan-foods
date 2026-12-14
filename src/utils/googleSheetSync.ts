@@ -39,7 +39,27 @@ function buildCompactBackupJSON(): string {
     if (salPayRaw) parsed.salaryPayments = JSON.parse(salPayRaw);
     const attRaw = localStorage.getItem('mezbaan_staff_attendance');
     if (attRaw) {
-      parsed.attendance = JSON.parse(attRaw);
+      const attObj = JSON.parse(attRaw);
+      parsed.attendance = attObj;
+      // Also map attendance by normalized staff name so ID shifts after reinstall never lose records
+      const staffList = Array.isArray(parsed.staff) ? parsed.staff : [];
+      const idToName: Record<string, string> = {};
+      for (const s of staffList) {
+        if (s && s.id !== undefined && s.name) {
+          idToName[String(s.id)] = String(s.name).trim().toLowerCase();
+        }
+      }
+      const byName: Record<string, Record<string, string>> = {};
+      for (const [dateKey, dayMap] of Object.entries(attObj || {})) {
+        if (dayMap && typeof dayMap === 'object') {
+          byName[dateKey] = {};
+          for (const [sid, status] of Object.entries(dayMap as Record<string, string>)) {
+            const sName = idToName[String(sid)];
+            if (sName) byName[dateKey][sName] = status;
+          }
+        }
+      }
+      parsed.attendanceByName = byName;
     }
     return JSON.stringify(parsed);
   } catch {

@@ -64,6 +64,8 @@ function saveSalaryPayments(list: SalaryPaymentRecord[]): void {
 export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT';
 type AttendanceMap = Record<string, Record<number, AttendanceStatus>>;
 
+import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
+
 const ATTENDANCE_STORAGE_KEY = 'mezbaan_staff_attendance';
 
 function loadAttendance(): AttendanceMap {
@@ -77,6 +79,8 @@ function loadAttendance(): AttendanceMap {
 
 function saveAttendance(data: AttendanceMap): void {
   localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data));
+  // Trigger background cloud backup so attendance is always synced to Google Sheet
+  syncFullBackupToGoogleSheet().catch(() => {});
 }
 
 const ROLE_OPTIONS: { value: StaffRole; label: string; badgeClass: string }[] = [
