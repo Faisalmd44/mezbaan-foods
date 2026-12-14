@@ -267,6 +267,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
     };
   }, [displayedBills]);
 
+  const [showRawMaterialBreakdown, setShowRawMaterialBreakdown] = useState<boolean>(false);
   const [extraOverheadInput, setExtraOverheadInput] = useState<string>(() => {
     return localStorage.getItem('mezbaan_profit_overhead_v1') || '0';
   });
@@ -274,16 +275,35 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const profitAndPartnerMetrics = useMemo(() => {
     const recipes = loadItemRecipes();
     let recipeMakingCost = 0;
+    const itemBreakdownMap: Record<string, { name: string; qtySold: number; unitCost: number; totalCost: number; hasRecipe: boolean }> = {};
 
     for (const entry of displayedBills) {
       const items = Array.isArray(entry.items) ? entry.items : [];
       for (const line of items) {
         const menuId = Number((line as any).menuItemId ?? (line as any).id ?? 0);
+        const itemName = String((line as any).itemName || (line as any).name || `Item #${menuId}`);
         const qty = Number((line as any).quantity ?? (line as any).qty ?? 0);
-        const unitRecipeCost = calculateRecipeCost(recipes[menuId]);
-        recipeMakingCost += unitRecipeCost * qty;
+        const recipe = recipes[menuId];
+        const unitRecipeCost = calculateRecipeCost(recipe);
+        const lineCost = unitRecipeCost * qty;
+        recipeMakingCost += lineCost;
+
+        const key = `${menuId}_${itemName}`;
+        if (!itemBreakdownMap[key]) {
+          itemBreakdownMap[key] = {
+            name: itemName,
+            qtySold: 0,
+            unitCost: unitRecipeCost,
+            totalCost: 0,
+            hasRecipe: Boolean(recipe && unitRecipeCost > 0)
+          };
+        }
+        itemBreakdownMap[key].qtySold += qty;
+        itemBreakdownMap[key].totalCost += lineCost;
       }
     }
+
+    const rawMaterialItems = Object.values(itemBreakdownMap).sort((a, b) => b.totalCost - a.totalCost || b.qtySold - a.qtySold);
 
     // Match Staff Khata & Salary payments within the displayedBills date window
     const khataState = loadStaffKhata();
@@ -325,15 +345,26 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
     const partnerShare5 = netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0;
     const ownerShare95 = netProfit > 0 ? Math.round((netProfit - partnerShare5) * 100) / 100 : netProfit;
 
+    let purchaseLedgerTotal = 0;
+    for (const [dKey, dayEntries] of Object.entries(purchaseLedger || {})) {
+      if (matchDate(dKey) && dayEntries && typeof dayEntries === 'object') {
+        for (const ent of Object.values(dayEntries as Record<string, any>)) {
+          purchaseLedgerTotal += (Number(ent?.qty) || 0) * (Number(ent?.rate) || 0);
+        }
+      }
+    }
+
     return {
       recipeMakingCost: Math.round(recipeMakingCost * 100) / 100,
+      purchaseLedgerTotal: Math.round(purchaseLedgerTotal * 100) / 100,
+      rawMaterialItems,
       staffExpense: Math.round((staffKhataCost + staffSalaryCost) * 100) / 100,
       overhead,
       netProfit: Math.round(netProfit * 100) / 100,
       partnerShare5,
       ownerShare95
     };
-  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, extraOverheadInput]);
+  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, extraOverheadInput, purchaseLedger]);
 
   const selectedDayData = useMemo(() => {
     if (!selectedDayKey) return null;
@@ -1456,19 +1487,77 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
         </div>
 
         <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E4E8]/70 text-[11px]">
-          <div className="bg-[#F8F9FA] rounded-xl p-2">
-            <span className="text-[#6B6B75] block">Recipe Cost</span>
-            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.recipeMakingCost)}</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowRawMaterialBreakdown(!showRawMaterialBreakdown)}
+            className={`text-left rounded-xl p-2 border transition-all ${
+              showRawMaterialBreakdown
+                ? 'bg-amber-50 border-amber-300 ring-1 ring-amber-300'
+                : 'bg-[#F8F9FA] border-transparent hover:border-[#E2E4E8]'
+            }`}
+          >
+            <span className="text-[#6B6B75] flex items-center justify-between">
+              <span>Raw Material</span>
+              <span className="text-[9px] font-bold text-[#FF6B35]">{showRawMaterialBreakdown ? '▲' : '▼'}</span>
+            </span>
+            <span className="font-bold text-[#1E1E24] block mt-0.5">
+              ₹{formatPrice(profitAndPartnerMetrics.recipeMakingCost)}
+            </span>
+            <span className="text-[9px] text-[#FF6B35] font-semibold">Tap for details</span>
+          </button>
           <div className="bg-[#F8F9FA] rounded-xl p-2">
             <span className="text-[#6B6B75] block">Staff / Salary</span>
-            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.staffExpense)}</span>
+            <span className="font-bold text-[#1E1E24] block mt-0.5">₹{formatPrice(profitAndPartnerMetrics.staffExpense)}</span>
           </div>
           <div className="bg-[#F8F9FA] rounded-xl p-2">
             <span className="text-[#6B6B75] block">Owner (95%)</span>
-            <span className="font-bold text-emerald-700">₹{formatPrice(profitAndPartnerMetrics.ownerShare95)}</span>
+            <span className="font-bold text-emerald-700 block mt-0.5">₹{formatPrice(profitAndPartnerMetrics.ownerShare95)}</span>
           </div>
         </div>
+
+        {showRawMaterialBreakdown && (
+          <div className="bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl p-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between border-b border-[#E2E4E8] pb-2">
+              <div>
+                <div className="font-bold text-[#1E1E24]">Raw Material & Recipe Cost Breakdown</div>
+                <div className="text-[10px] text-[#6B6B75]">
+                  Purchase Ledger (Period): <strong className="text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.purchaseLedgerTotal)}</strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRawMaterialBreakdown(false)}
+                className="text-[11px] font-bold text-[#6B6B75] px-2 py-0.5 rounded-lg bg-white border border-[#E2E4E8]"
+              >
+                Close ✕
+              </button>
+            </div>
+
+            {profitAndPartnerMetrics.rawMaterialItems.length === 0 ? (
+              <div className="text-[11px] text-[#6B6B75] py-2 text-center">
+                No sold items in this period.
+              </div>
+            ) : (
+              <div className="max-h-48 overflow-y-auto divide-y divide-[#E2E4E8]/70">
+                {profitAndPartnerMetrics.rawMaterialItems.map((it, idx) => (
+                  <div key={idx} className="py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#1E1E24] truncate">{it.name}</div>
+                      <div className="text-[10px] text-[#6B6B75]">
+                        {it.hasRecipe
+                          ? `${it.qtySold} sold × ₹${formatPrice(it.unitCost)} recipe cost`
+                          : `${it.qtySold} sold • Recipe cost not set`}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 font-extrabold text-[#1E1E24]">
+                      {it.hasRecipe ? `₹${formatPrice(it.totalCost)}` : <span className="text-amber-600 text-[10px]">₹0.00</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
           <span className="text-[#6B6B75]">Other Fixed Expense / Rent / Gas (₹):</span>
