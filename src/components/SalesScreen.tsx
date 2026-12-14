@@ -15,7 +15,6 @@ import {
   calculateRecipeCost
 } from '../utils/recipeCosting';
 import { loadStaffKhata } from '../utils/staffKhata';
-import { MENU_ITEMS } from '../data/menuData';
 import {
   loadCustomerKhata,
   addCustomerKhataTx,
@@ -276,25 +275,21 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const profitAndPartnerMetrics = useMemo(() => {
     const recipes = loadItemRecipes();
 
-    // Build normalized name -> recipe lookup so historical bills & renamed/reset IDs always match!
+    // Build normalized name -> recipe lookup from saved menu items in localStorage
     const recipeByName: Record<string, any> = {};
-    try {
-      const savedMenuRaw = localStorage.getItem('mezbaan_menu_items_v1');
-      const activeMenu = savedMenuRaw ? JSON.parse(savedMenuRaw) : MENU_ITEMS;
-      if (Array.isArray(activeMenu)) {
-        for (const m of activeMenu) {
-          const rec = recipes[Number(m.id)];
-          if (rec && m.name) {
-            recipeByName[String(m.name).trim().toLowerCase()] = rec;
+    for (const storageKey of ['mezbaan_menu_items', 'mezbaan_menu_items_v1']) {
+      try {
+        const rawMenu = localStorage.getItem(storageKey);
+        const parsedMenu = rawMenu ? JSON.parse(rawMenu) : [];
+        if (Array.isArray(parsedMenu)) {
+          for (const m of parsedMenu) {
+            const rec = recipes[Number(m.id)];
+            if (rec && m.name) {
+              recipeByName[String(m.name).trim().toLowerCase()] = rec;
+            }
           }
         }
-      }
-    } catch {}
-    for (const m of MENU_ITEMS) {
-      const rec = recipes[Number(m.id)];
-      if (rec && m.name && !recipeByName[String(m.name).trim().toLowerCase()]) {
-        recipeByName[String(m.name).trim().toLowerCase()] = rec;
-      }
+      } catch {}
     }
 
     let recipeMakingCost = 0;
