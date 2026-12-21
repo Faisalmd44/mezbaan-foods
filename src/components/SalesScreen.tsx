@@ -268,6 +268,10 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [displayedBills]);
 
   const [showRawMaterialBreakdown, setShowRawMaterialBreakdown] = useState<boolean>(false);
+  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState<string>(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [overheadByMonth, setOverheadByMonth] = useState<Record<string, string>>(() => {
     try {
       const raw = localStorage.getItem('mezbaan_profit_overhead_by_month_v1');
@@ -1596,30 +1600,29 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
 
         {!selectedDayKey && dateFilter === 'month' && (
           <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
-            <span className="text-[#6B6B75]">
-              This Month Fixed Expense ({(() => {
-                const d = new Date();
-                return d.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
-              })()}):
-            </span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[#6B6B75] shrink-0">Fixed Expense:</span>
+              <input
+                type="month"
+                value={selectedExpenseMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedExpenseMonth(e.target.value);
+                }}
+                className="px-1.5 py-0.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg text-[10px] font-bold text-[#1E1E24]"
+              />
+            </div>
             <input
               type="number"
               min="0"
               step="any"
-              value={(() => {
-                const d = new Date();
-                const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                return overheadByMonth[k] ?? '';
-              })()}
+              value={overheadByMonth[selectedExpenseMonth] ?? ''}
               onChange={(e) => {
-                const d = new Date();
-                const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-                const updated = { ...overheadByMonth, [k]: e.target.value };
+                const updated = { ...overheadByMonth, [selectedExpenseMonth]: e.target.value };
                 setOverheadByMonth(updated);
                 localStorage.setItem('mezbaan_profit_overhead_by_month_v1', JSON.stringify(updated));
               }}
               placeholder="0"
-              className="w-24 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
+              className="w-20 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
             />
           </div>
         )}
