@@ -42,7 +42,7 @@ export function isBillCommand(text: string): boolean {
     q.includes('banao') ||
     q.includes('banado') ||
     q.includes('khata') ||
-    q.includes('udhar') || q.includes('udar') || q.includes('udhaar') || q.includes('khaata')
+    q.includes('udhar') || q.includes('udar') || q.includes('udhaar') || q.includes('khaata') || q.includes('udar') || q.includes('udhaar') || q.includes('khaata') || q.includes('udar') || q.includes('udhaar') || q.includes('khaata')
   );
 }
 
