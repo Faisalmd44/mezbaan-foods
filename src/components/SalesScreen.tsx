@@ -268,8 +268,17 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [displayedBills]);
 
   const [showRawMaterialBreakdown, setShowRawMaterialBreakdown] = useState<boolean>(false);
-  const [extraOverheadInput, setExtraOverheadInput] = useState<string>(() => {
-    return localStorage.getItem('mezbaan_profit_overhead_v1') || '0';
+  const [overheadByMonth, setOverheadByMonth] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('mezbaan_profit_overhead_by_month_v1');
+      if (raw) return JSON.parse(raw);
+      const legacy = localStorage.getItem('mezbaan_profit_overhead_v1');
+      const now = new Date();
+      const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      return legacy && parseFloat(legacy) > 0 ? { [curKey]: legacy } : {};
+    } catch {
+      return {};
+    }
   });
 
   const profitAndPartnerMetrics = useMemo(() => {
@@ -358,7 +367,14 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       .filter((p) => matchDate(p.paidDate))
       .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-    const overhead = Math.max(0, parseFloat(extraOverheadInput) || 0);
+    const overhead =
+      selectedDayKey
+        ? 0
+        : dateFilter === 'month'
+        ? Math.max(0, parseFloat(overheadByMonth[monthPrefix] || '0') || 0)
+        : dateFilter === 'all'
+        ? Object.values(overheadByMonth).reduce((s, v) => s + Math.max(0, parseFloat(v || '0') || 0), 0)
+        : 0;
     const totalExpenses = recipeMakingCost + staffKhataCost + staffSalaryCost + overhead;
     const netProfit = scopeMetrics.total - totalExpenses;
     const partnerShare5 = netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0;
@@ -383,7 +399,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       partnerShare5,
       ownerShare95
     };
-  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, extraOverheadInput, purchaseLedger]);
+  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, overheadByMonth, purchaseLedger]);
 
   const selectedDayData = useMemo(() => {
     if (!selectedDayKey) return null;
@@ -1578,21 +1594,41 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
-          <span className="text-[#6B6B75]">Other Fixed Expense / Rent / Gas (₹):</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            value={extraOverheadInput}
-            onChange={(e) => {
-              setExtraOverheadInput(e.target.value);
-              localStorage.setItem('mezbaan_profit_overhead_v1', e.target.value);
-            }}
-            placeholder="0"
-            className="w-24 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
-          />
-        </div>
+        {!selectedDayKey && dateFilter === 'month' && (
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+            <span className="text-[#6B6B75]">
+              This Month Fixed Expense ({(() => {
+                const d = new Date();
+                return d.toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+              })()}):
+            </span>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={(() => {
+                const d = new Date();
+                const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                return overheadByMonth[k] ?? '';
+              })()}
+              onChange={(e) => {
+                const d = new Date();
+                const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                const updated = { ...overheadByMonth, [k]: e.target.value };
+                setOverheadByMonth(updated);
+                localStorage.setItem('mezbaan_profit_overhead_by_month_v1', JSON.stringify(updated));
+              }}
+              placeholder="0"
+              className="w-24 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
+            />
+          </div>
+        )}
+        {!selectedDayKey && dateFilter === 'all' && profitAndPartnerMetrics.overhead > 0 && (
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+            <span className="text-[#6B6B75]">Total Fixed Expense (All Months):</span>
+            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.overhead)}</span>
+          </div>
+        )}
       </div>
 
       {/* Recharts Bar Chart Card: Revenue Per Day for Current Week */}
