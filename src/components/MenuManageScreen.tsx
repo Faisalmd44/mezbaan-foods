@@ -28,6 +28,7 @@ interface MenuManageScreenProps {
   menuItems: MenuItem[];
   onToggleAvailability: (itemId: number) => void;
   onAddItem: (categoryId: number, name: string, price: number, isVeg: boolean, stockQuantity?: number, imageUrl?: string) => void;
+  onDeleteItem?: (itemId: number) => void;
   onUpdateStock?: (itemId: number, newStock: number) => void;
   onResetOfficialMenu?: () => void;
 }
@@ -39,6 +40,7 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   menuItems,
   onToggleAvailability,
   onAddItem,
+  onDeleteItem,
   onUpdateStock,
   onResetOfficialMenu
 }) => {
@@ -53,6 +55,7 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   const [recipes, setRecipes] = useState<RecipeMap>(() => loadItemRecipes());
   const [rawUnitCatalog, setRawUnitCatalog] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
   const [recipeModalItem, setRecipeModalItem] = useState<MenuItem | null>(null);
+  const [deleteConfirmItem, setDeleteConfirmItem] = useState<MenuItem | null>(null);
   const [draftIngredients, setDraftIngredients] = useState<RecipeIngredientLine[]>([]);
   const [draftPackaging, setDraftPackaging] = useState<string>('0');
   const [selectedIngId, setSelectedIngId] = useState<string>(() => loadRecipeRawUnits()[0]?.id || '');
@@ -848,6 +851,43 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
           </div>
         );
       })()}
+      {/* Delete Item Confirmation Popup */}
+      {deleteConfirmItem && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-5 w-full max-w-sm shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 flex items-center justify-center text-red-600 shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1E1E24]">Delete Menu Item?</h3>
+                <p className="text-xs text-[#6B6B75] mt-1">
+                  Kya aap sure hain ki aap <strong className="text-[#1E1E24]">{deleteConfirmItem.name}</strong> ko menu se permanently delete karna chahte hain?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmItem(null)}
+                className="flex-1 py-2.5 rounded-xl bg-[#F4F5F7] text-[#1E1E24] text-xs font-bold hover:bg-[#E2E4E8]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onDeleteItem) onDeleteItem(deleteConfirmItem.id);
+                  setDeleteConfirmItem(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

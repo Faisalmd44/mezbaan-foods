@@ -148,6 +148,20 @@ export function App() {
     saveMenuItems(updated);
   };
 
+  const handleDeleteItem = (itemId: number) => {
+    setMenuItems((prev) => {
+      const updated = prev.filter((item) => item.id !== itemId);
+      try {
+        saveMenuItems(updated);
+      } catch {
+        try {
+          localStorage.setItem('mezbaan_menu_items', JSON.stringify(updated));
+        } catch {}
+      }
+      return updated;
+    });
+  };
+
   const handleUpdateStock = (itemId: number, newStock: number) => {
     const clamped = Math.max(0, newStock);
     const updated = menuItems.map(item =>
@@ -285,6 +299,7 @@ export function App() {
             menuItems={menuItems}
             onToggleAvailability={handleToggleAvailability}
             onAddItem={handleAddItem}
+            onDeleteItem={handleDeleteItem}
             onUpdateStock={handleUpdateStock}
             onResetOfficialMenu={handleResetOfficialMenu}
           />
