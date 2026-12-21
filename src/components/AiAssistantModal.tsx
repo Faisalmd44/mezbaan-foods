@@ -226,19 +226,25 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const handleConfirmDraft = () => {
     if (!pendingDraft) return;
     try {
-      const cartItems = pendingDraft.lines.map((l) => ({
+      const cartLines = pendingDraft.lines.map((l) => ({
         menuItem: l.menuItem,
-        qty: l.qty
+        quantity: l.qty
       }));
       const mode = pendingDraft.paymentMode === 'KHATA' ? 'CASH' : pendingDraft.paymentMode;
       const defaultStaff = staffList[0] || { id: 1, name: 'Admin', pin: '0000', role: 'ADMIN' as const };
+      const subtotal = pendingDraft.total;
       createBillTransaction(
-        cartItems,
-        mode,
-        defaultStaff,
-        pendingDraft.customerName === 'Walk-in' ? '' : pendingDraft.customerName,
+        subtotal,
         0,
-        0
+        0,
+        0,
+        subtotal,
+        mode as any,
+        mode === 'CASH' ? subtotal : null,
+        mode === 'CASH' ? 0 : null,
+        defaultStaff.name,
+        cartLines as any,
+        pendingDraft.customerName === 'Walk-in' ? undefined : pendingDraft.customerName
       );
 
       // If KHATA mode, also append a customer khata debit record

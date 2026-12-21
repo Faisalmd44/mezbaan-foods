@@ -31,7 +31,7 @@ const WORD_QTY: Record<string, number> = {
 const STOP_WORDS = new Set([
   'ka', 'ke', 'ki', 'bill', 'invoice', 'banao', 'banado', 'bana', 'do', 'de', 'diya',
   'cash', 'upi', 'online', 'khata', 'udhar', 'mein', 'me', 'add', 'daal', 'dal', 'likh',
-  'for', 'and', 'aur', 'or', 'ek', 'with', 'please', 'karo', 'kar', 'se'
+  'for', 'and', 'aur', 'or', 'ek', 'with', 'please', 'karo', 'kar', 'se', 'rs', 'rupaye', 'rupee', 'rupees', 'udar', 'udhaar', 'khaata'
 ]);
 
 export function isBillCommand(text: string): boolean {
@@ -42,15 +42,18 @@ export function isBillCommand(text: string): boolean {
     q.includes('banao') ||
     q.includes('banado') ||
     q.includes('khata') ||
-    q.includes('udhar')
+    q.includes('udhar') || q.includes('udar') || q.includes('udhaar') || q.includes('khaata')
   );
 }
 
 function extractCustomerName(text: string): string {
   // Match patterns like "zaid ka bill", "rahul ke liye", "for aman"
-  const kaMatch = text.match(/\b([a-zA-Z]{2,20})\s+(?:ka|ke|ki)\s+(?:ek\s+)?(?:bill|invoice|khata)/i);
-  if (kaMatch && kaMatch[1] && !STOP_WORDS.has(kaMatch[1].toLowerCase())) {
-    return kaMatch[1].charAt(0).toUpperCase() + kaMatch[1].slice(1);
+  const kaMatches = [...text.matchAll(/\b([a-zA-Z]{2,20})\s+(?:ka|ke|ki)\b/gi)];
+  for (const m of kaMatches) {
+    const word = (m[1] || '').toLowerCase();
+    if (word && !STOP_WORDS.has(word)) {
+      return m[1].charAt(0).toUpperCase() + m[1].slice(1);
+    }
   }
   const forMatch = text.match(/\bfor\s+([a-zA-Z]{2,20})/i);
   if (forMatch && forMatch[1] && !STOP_WORDS.has(forMatch[1].toLowerCase())) {
@@ -64,7 +67,7 @@ export function parseBillCommand(text: string, menuItems: MenuItem[]): ParsedBil
   const lower = text.toLowerCase();
 
   let paymentMode: 'CASH' | 'UPI' | 'KHATA' = 'CASH';
-  if (lower.includes('khata') || lower.includes('udhar')) paymentMode = 'KHATA';
+  if (lower.includes('khata') || lower.includes('khaata') || lower.includes('udhar') || lower.includes('udar') || lower.includes('udhaar')) paymentMode = 'KHATA';
   else if (lower.includes('upi') || lower.includes('online') || lower.includes('gpay') || lower.includes('phonepe')) paymentMode = 'UPI';
 
   const customerName = extractCustomerName(text);

@@ -532,6 +532,16 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 pl-2 border-l border-[#E2E4E8]">
+                    {onDeleteItem && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmItem(item)}
+                        title="Delete item"
+                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                     <span
                       className={`text-xs font-semibold ${
                         item.isAvailable && quantity > 0 ? 'text-[#2E7D32]' : 'text-[#C62828]'
