@@ -4,6 +4,8 @@ import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadStaffKhata } from '../utils/staffKhata';
 import { loadItemRecipes, calculateRecipeCost } from '../utils/recipeCosting';
 import { formatPrice } from '../utils/format';
+import { parseBillCommand, ParsedBillDraft } from '../utils/aiBillParser';
+import { createBillTransaction } from '../data/storage';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -12,6 +14,7 @@ interface AiAssistantModalProps {
   bills: BillWithItems[];
   menuItems: MenuItem[];
   staffList: Staff[];
+  onBillCreated?: () => void;
 }
 
 interface ChatMessage {
@@ -43,9 +46,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   onClose,
   bills,
   menuItems,
-  staffList
+  staffList,
+  onBillCreated
 }) => {
   const [query, setQuery] = useState('');
+  const [pendingDraft, setPendingDraft] = useState<ParsedBillDraft | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -218,7 +223,70 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   }, [bills, menuItems, staffList]);
 
+  const handleConfirmDraft = () => {
+    if (!pendingDraft) return;
+    try {
+      const cartItems = pendingDraft.lines.map((l) => ({
+        menuItem: l.menuItem,
+        qty: l.qty
+      }));
+      const mode = pendingDraft.paymentMode === 'KHATA' ? 'CASH' : pendingDraft.paymentMode;
+      const defaultStaff = staffList[0] || { id: 1, name: 'Admin', pin: '0000', role: 'ADMIN' as const };
+      createBillTransaction(
+        cartItems,
+        mode,
+        defaultStaff,
+        pendingDraft.customerName === 'Walk-in' ? '' : pendingDraft.customerName,
+        0,
+        0
+      );
+
+      // If KHATA mode, also append a customer khata debit record
+      if (pendingDraft.paymentMode === 'KHATA') {
+        try {
+          const raw = localStorage.getItem('mezbaan_customer_khata_tx');
+          const list = raw ? JSON.parse(raw) : [];
+          list.unshift({
+            id: `ai-${Date.now()}`,
+            customerName: pendingDraft.customerName === 'Walk-in' ? 'Customer' : pendingDraft.customerName,
+            amount: pendingDraft.total,
+            type: 'DEBIT',
+            note: pendingDraft.lines.map((l) => `${l.menuItem.name} x${l.qty}`).join(', '),
+            date: new Date().toISOString().slice(0, 10),
+            createdAt: Date.now()
+          });
+          localStorage.setItem('mezbaan_customer_khata_tx', JSON.stringify(list));
+        } catch {}
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `saved-${Date.now()}`,
+          sender: 'AI',
+          text: `✅ Bill saved! ${pendingDraft.customerName} — ₹${formatPrice(pendingDraft.total)} (${pendingDraft.paymentMode})${pendingDraft.paymentMode === 'KHATA' ? ' • Customer Khata mein bhi add ho gaya!' : ' • Sales tab mein add ho gaya!'}`
+        }
+      ]);
+      setPendingDraft(null);
+      if (onBillCreated) onBillCreated();
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          sender: 'AI',
+          text: `❌ Bill save nahi ho paya: ${err?.message || 'Unknown error'}`
+        }
+      ]);
+    }
+  };
+
   const generateAnswer = (rawQ: string): string => {
+    const draft = parseBillCommand(rawQ, menuItems);
+    if (draft) {
+      setPendingDraft(draft);
+      return `🧾 Bill Draft ready hai (${draft.customerName} • ${draft.paymentMode}). Neeche check karke Confirm & Save dabayein!`;
+    }
     const q = rawQ.toLowerCase();
 
     // 1. Profit query
@@ -416,6 +484,40 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         </div>
 
         {/* Input Box */}
+        {pendingDraft && (
+          <div className="mx-4 mb-2 bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-2 text-xs shadow-xs">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-[#1E1E24]">
+                🧾 {pendingDraft.customerName} • <span className="text-[#FF6B35]">{pendingDraft.paymentMode}</span>
+              </div>
+              <span className="font-extrabold text-[#1E1E24]">₹{formatPrice(pendingDraft.total)}</span>
+            </div>
+            <div className="space-y-1 max-h-28 overflow-y-auto border-t border-amber-200/70 pt-1.5">
+              {pendingDraft.lines.map((l, i) => (
+                <div key={i} className="flex justify-between text-[11px] text-[#1E1E24]">
+                  <span>{l.menuItem.name} × {l.qty}</span>
+                  <span className="font-bold">₹{formatPrice(l.lineTotal)}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingDraft(null)}
+                className="flex-1 py-2 rounded-xl bg-white border border-[#E2E4E8] font-bold text-[#6B6B75]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDraft}
+                className="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold"
+              >
+                Confirm & Save
+              </button>
+            </div>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();

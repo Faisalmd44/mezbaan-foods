@@ -346,6 +346,7 @@ export function App() {
           bills={bills}
           menuItems={menuItems}
           staffList={staffList}
+          onBillCreated={() => setBills(getBills())}
         />
       )}
     </div>
