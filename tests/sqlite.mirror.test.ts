@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { NodeSqliteDriver } from './support/nodeSqliteDriver';
 import { bill, populateDevice, deps, verifyNow, mirrorOf, count } from './support/sqliteFixtures';
 import { kv, setStorageAdapter, browserStorageAdapter } from '../src/data/persistence';
-import { KEYS } from '../src/data/keys';
+import { KEYS, isBusinessKey } from '../src/data/keys';
 import { runSqliteBoot, MAX_IMPORT_ATTEMPTS } from '../src/data/sqlite/importFlow';
 import { snapshotDoc } from '../src/data/sqlite/mirror';
 import { mapDoc, rebuildDoc } from '../src/data/sqlite/mapping';
@@ -46,6 +46,14 @@ test('values that do not fit a table are kept as exact raw text', () => {
   assert.equal(snap.mode, 'raw');
   assert.equal(snap.text, '{"oops":true}');
   assert.equal(snapshotDoc(KEYS.GST_RATE, '5').mode, 'raw');
+});
+
+test('voice names (Phase 7a) are business data and are mirrored as exact raw text', () => {
+  assert.equal(isBusinessKey(KEYS.MENU_ALIASES), true);
+  const text = '{"12":["thanda","ठंडा"]}';
+  const snap = snapshotDoc(KEYS.MENU_ALIASES, text);
+  assert.equal(snap.mode, 'raw');
+  assert.equal(snap.text, text);
 });
 
 // ---------- first launch ----------

@@ -24,7 +24,8 @@ import {
 } from './data/storage';
 import { Navigation } from './components/Navigation';
 import { AiAssistantModal } from './components/AiAssistantModal';
-import { PosScreen } from './components/PosScreen';
+import { PosScreen, type BillingPrefill } from './components/PosScreen';
+import { toCartLines, type BillDraft } from './voice/draft';
 import { HomeScreen } from './components/HomeScreen';
 import { SalesScreen } from './components/SalesScreen';
 import { MenuManageScreen } from './components/MenuManageScreen';
@@ -62,6 +63,8 @@ export function App() {
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState<boolean>(false);
   const [isAiModalOpen, setIsAiModalOpen] = useState<boolean>(false);
+  // Phase 7a: AI draft handed to Billing.
+  const [billingPrefill, setBillingPrefill] = useState<BillingPrefill | null>(null);
 
   // Initialize data from storage
   useEffect(() => {
@@ -341,6 +344,8 @@ export function App() {
 
         {currentScreen === 'POS' && (
           <PosScreen
+            prefill={billingPrefill}
+            onPrefillUsed={() => setBillingPrefill(null)}
             categories={categories}
             menuItems={menuItems}
             staffList={staffList}
@@ -413,6 +418,11 @@ export function App() {
           currentStaffName={currentStaff.name}
           createOrderTransaction={handleCreateOrder}
           onBillCreated={() => setBills(getBills())}
+          onOpenInBilling={(draft: BillDraft) => {
+            setBillingPrefill({ token: Date.now(), lines: toCartLines(draft), customerName: draft.customerName, payment: draft.payment });
+            setIsAiModalOpen(false);
+            navigate('POS');
+          }}
         />
       )}
       <AuthRoot />

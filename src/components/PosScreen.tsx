@@ -44,7 +44,18 @@ import {
   X
 } from 'lucide-react';
 
+/** Phase 7a: dishes from the AI assistant, opened in the normal checkout. */
+export interface BillingPrefill {
+  /** Changes for every new hand-over, so the same draft is applied once. */
+  token: number;
+  lines: CartLine[];
+  customerName: string | null;
+  payment: 'CASH' | 'UPI' | 'KHATA';
+}
+
 interface PosScreenProps {
+  prefill?: BillingPrefill | null;
+  onPrefillUsed?: () => void;
   categories: Category[];
   menuItems: MenuItem[];
   staffList: Staff[];
@@ -85,6 +96,8 @@ const LOW_STOCK_AT = 5;
  * checkout sheet on phones, and one large Charge button.
  */
 export const PosScreen: React.FC<PosScreenProps> = ({
+  prefill,
+  onPrefillUsed,
   categories,
   menuItems,
   staffList,
@@ -129,6 +142,35 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       window.removeEventListener('mezban_gst_enabled_changed', handleSyncGst);
     };
   }, []);
+
+  // Phase 7a: a draft from the AI assistant is added to the cart (anything
+  // already in the cart stays) and the checkout opens for the normal steps.
+  useEffect(() => {
+    if (!prefill || prefill.lines.length === 0) return;
+    setCart((prev) => {
+      const next: Cart = { ...prev };
+      for (const l of prefill.lines) {
+        const have = next[l.itemId];
+        const quantity = (have?.quantity ?? 0) + l.quantity;
+        next[l.itemId] = { ...l, quantity, unitPrice: have?.unitPrice ?? l.unitPrice, lineTotal: quantity * (have?.unitPrice ?? l.unitPrice) };
+      }
+      return next;
+    });
+    if (prefill.payment === 'KHATA') {
+      setPaymentMode('CUSTOMER_KHATA');
+      if (prefill.customerName) setCustKhataName(prefill.customerName);
+    } else {
+      setPaymentMode(prefill.payment);
+      if (prefill.customerName) setCustomerName(prefill.customerName);
+    }
+    setCashReceivedText('');
+    setApplyGst(getGstEnabled());
+    setGstRate(getGstRate());
+    setKhataNameError(null);
+    setIsCheckoutOpen(true);
+    onPrefillUsed?.();
+    // Only when a new draft arrives.
+  }, [prefill?.token]);
 
   const handleOpenCheckout = () => {
     setApplyGst(getGstEnabled());

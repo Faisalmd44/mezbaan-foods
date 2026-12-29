@@ -58,6 +58,9 @@ export const KEYS = {
   // Phase 5: stock counts, wastage and adjustments (never deleted).
   STOCK_MOVES: 'mezbaan_stock_moves',
 
+  // Phase 7a: custom voice names for menu items, { [menuItemId]: string[] }.
+  MENU_ALIASES: 'mezbaan_menu_aliases',
+
   // Older menu copies some devices still have; read-only, used to match
   // recipes for bills of renamed items.
   MENU_ITEMS_OLD_COPIES: ['mezbaan_menu_items', 'mezbaan_menu_items_v1'] as const,
