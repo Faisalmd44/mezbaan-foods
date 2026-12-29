@@ -16,12 +16,13 @@ export type Permission =
   | 'attendance.all'     // Mark anyone's attendance
   | 'attendance.own'     // Mark own attendance
   | 'settings'           // Settings screen and every setting change
-  | 'data.restore';      // Restore from file / Google Sheet
+  | 'data.restore'       // Restore from file / Google Sheet
+  | 'refund';            // Refund a bill (Phase 4b)
 
 const ALL: Permission[] = [
   'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
   'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
-  'settings', 'data.restore'
+  'settings', 'data.restore', 'refund'
 ];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
@@ -49,12 +50,13 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'attendance.all': 'marking attendance',
   'attendance.own': 'marking own attendance',
   settings: 'changing settings',
-  'data.restore': 'restoring data'
+  'data.restore': 'restoring data',
+  refund: 'a refund'
 };
 
 /** Actions that always ask for a PIN (approved list), on top of the permission check. */
 export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
-  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore'
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund'
 ]);
 
 export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {

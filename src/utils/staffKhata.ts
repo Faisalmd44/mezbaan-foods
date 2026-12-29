@@ -16,6 +16,8 @@ export interface StaffKhataEntry {
   timestamp: number;
   /** Phase 4a: the sales bill for staff food (counted as revenue). */
   billNumber?: string;
+  /** Phase 4b: a refund credit (amount is negative). */
+  refundNumber?: string;
 }
 
 const KHATA_STORAGE_KEY = KEYS.STAFF_KHATA;

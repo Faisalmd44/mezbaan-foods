@@ -156,7 +156,7 @@ test('writes made while the import is running are applied afterwards', async () 
   const realExecute = driver.execute.bind(driver);
   let injected = false;
   driver.execute = async (batches) => {
-    if (!injected && batches.length > 20) {
+    if (!injected && batches.some((b) => b.sql === 'DELETE FROM docs WHERE business_id = ?')) {
       injected = true; // first big execute = the import; write in the middle of it
       addCustomerKhataTx('During Import', 'UDHAAR', 50, '');
     }
@@ -204,7 +204,7 @@ test('import that fails half-way leaves no partial data (one transaction)', asyn
   await driver.open();
   const realExecute = driver.execute.bind(driver);
   driver.execute = async (batches) => {
-    if (batches.length > 20) driver.failAfterStatements = 25;
+    if (batches.some((b) => b.sql === 'DELETE FROM docs WHERE business_id = ?')) driver.failAfterStatements = 25;
     try { return await realExecute(batches); } finally { driver.failAfterStatements = null; }
   };
   const { d, files } = deps(driver);

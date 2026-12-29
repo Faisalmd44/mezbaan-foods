@@ -18,6 +18,8 @@ export interface CustomerKhataTx {
   billNumber?: string;
   /** Phase 4a: how a payment (JAMA) was received. */
   paymentMode?: 'CASH' | 'UPI';
+  /** Phase 4b: this credit is a refund (no money received). */
+  refundNumber?: string;
 }
 
 const CUST_KHATA_KEY = KEYS.CUSTOMER_KHATA;

@@ -5,6 +5,8 @@ import { Printer, Share2, Check, X, FileText, ChevronDown } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { generateReceiptPngDataUrl } from '../utils/receiptImageGenerator';
 import { registerPlugin } from '@capacitor/core';
+import { findBill, refundableAmount, refundedAmount } from '../refunds/refunds';
+import { RefundModal } from './RefundModal';
 
 const ShareImage = registerPlugin<{
   sharePng: (opts: { base64Data: string; fileName: string; title: string; text?: string }) => Promise<{ shared: boolean }>;
@@ -35,6 +37,12 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   const [isPrinting, setIsPrinting] = useState(false);
   const [printStatus, setPrintStatus] = useState<string | null>(null);
   const [showPrinterSelect, setShowPrinterSelect] = useState(false);
+  // Phase 4b: refunds for bills that are saved in Sales.
+  const [showRefund, setShowRefund] = useState(false);
+  const [refundTick, setRefundTick] = useState(0);
+  const storedBill = React.useMemo(() => findBill(receipt.billNumber), [receipt.billNumber, refundTick]);
+  const alreadyRefunded = storedBill ? refundedAmount(storedBill.bill.billNumber) : 0;
+  const leftToRefund = storedBill ? refundableAmount(storedBill) : 0;
 
   useEffect(() => {
     const unsub = bluetoothPrinterService.subscribe(() => {
@@ -307,6 +315,27 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 flex justify-center bg-neutral-100/70">
           <ReceiptView receipt={receipt} paperWidth={paperWidth} />
         </div>
+
+        {/* Phase 4b: refund status / action (only for bills saved in Sales) */}
+        {storedBill && (alreadyRefunded > 0 || leftToRefund > 0) && (
+          <div className="px-3.5 pt-2.5 bg-white flex items-center justify-between text-[11px]">
+            <span className="text-[#6B6B75]">{alreadyRefunded > 0 ? `Refunded ₹${formatPrice(alreadyRefunded)}` : ''}</span>
+            {leftToRefund > 0 && (
+              <button type="button" onClick={() => setShowRefund(true)} className="font-semibold text-red-600">
+                Refund…
+              </button>
+            )}
+          </div>
+        )}
+        {showRefund && storedBill && (
+          <RefundModal
+            bill={storedBill}
+            onClose={(done) => {
+              setShowRefund(false);
+              if (done) setRefundTick((t) => t + 1);
+            }}
+          />
+        )}
 
         {/* Modal Footer: Print, WhatsApp Share & Done */}
         <div className="p-3.5 bg-white border-t border-[#E2E4E8] flex gap-2">

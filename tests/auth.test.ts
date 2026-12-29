@@ -116,7 +116,7 @@ test('permission matrix matches the approved roles', () => {
   const admin = { role: 'ADMIN' as const, isActive: true };
   const cashier = { role: 'CASHIER' as const, isActive: true };
   const worker = { role: 'WORKER' as const, isActive: true };
-  assert.equal(ROLE_PERMISSIONS.ADMIN.length, 15);
+  assert.equal(ROLE_PERMISSIONS.ADMIN.length, 16);
   for (const p of ['billing', 'sales.view', 'khata.customer', 'purchase'] as const) assert.equal(can(cashier, p), true, p);
   for (const p of ['reports.profit', 'settings', 'data.restore', 'staff.manage', 'salary.manage', 'khata.delete', 'menu.manage'] as const) {
     assert.equal(can(cashier, p), false, p);
