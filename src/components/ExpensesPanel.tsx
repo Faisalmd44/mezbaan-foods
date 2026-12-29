@@ -1,6 +1,6 @@
-// Phase 4c: expense book (Sales → Expenses). Existing card / modal styles.
+// Phase 4c: expense book (Sales → Expenses). Phase 6c: rebuilt with the kit; same rules.
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, Pencil, X } from 'lucide-react';
+import { Plus, Trash2, Pencil, Wallet } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { authController } from '../auth/authController';
 import { allowChangeOn } from '../closing/guards';
@@ -9,10 +9,12 @@ import {
   addExpense, deleteExpense, loadExpenses, updateExpense, CATEGORY_LABEL, EXPENSE_CATEGORIES,
   type Expense, type ExpenseCategory, type ExpenseInput
 } from '../expenses/expenses';
+import { Badge, Button, Card, Chip, EmptyState, Input, Modal } from '../ui';
 
 const today = () => toDateKey(Date.now());
 const thisMonth = () => today().slice(0, 7);
 const monthOf = (e: Expense) => e.month ?? e.dateKey.slice(0, 7);
+const rupees = (n: number) => `₹${formatPrice(n)}`;
 
 function ExpenseForm({ initial, canMonthly, onClose }: { initial: Expense | null; canMonthly: boolean; onClose: (saved: boolean) => void }) {
   const [kind, setKind] = useState<'dated' | 'monthly'>(initial?.kind ?? 'dated');
@@ -23,84 +25,114 @@ function ExpenseForm({ initial, canMonthly, onClose }: { initial: Expense | null
   const [note, setNote] = useState(initial?.note ?? '');
   const [method, setMethod] = useState<'CASH' | 'UPI'>(initial?.method ?? 'CASH');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (busy) return;
     const input: ExpenseInput = { kind, dateKey, month, amount: parseFloat(amount), category, note, method };
     const perm = initial ? 'expenses.manage' : 'expenses.add';
-    if (!(await authController.requirePermission(perm, initial ? 'changing an expense' : 'adding an expense'))) return;
-    // Phase 4e: closed days (both the old and the new date when editing).
-    if (kind === 'dated' && !(await allowChangeOn(dateKey, 'an expense'))) return;
-    if (initial?.kind === 'dated' && initial.dateKey !== dateKey && !(await allowChangeOn(initial.dateKey, 'an expense'))) return;
-    const r = initial ? updateExpense(initial.id, input) : addExpense(input);
-    if (!r.ok) {
-      setError(r.error);
-      return;
+    setBusy(true);
+    try {
+      if (!(await authController.requirePermission(perm, initial ? 'changing an expense' : 'adding an expense'))) return;
+      // Phase 4e: closed days (both the old and the new date when editing).
+      if (kind === 'dated' && !(await allowChangeOn(dateKey, 'an expense'))) return;
+      if (initial?.kind === 'dated' && initial.dateKey !== dateKey && !(await allowChangeOn(initial.dateKey, 'an expense'))) return;
+      const r = initial ? updateExpense(initial.id, input) : addExpense(input);
+      if (!r.ok) {
+        setError(r.error);
+        return;
+      }
+      onClose(true);
+    } finally {
+      setBusy(false);
     }
-    onClose(true);
   };
 
-  const field = 'w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]';
-  const toggle = (active: boolean) => `py-2 rounded-xl text-xs font-bold border ${active ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'}`;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
-        <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-          <h3 className="font-bold text-[#1E1E24] text-base">{initial ? 'Edit expense' : 'Add expense'}</h3>
-          <button type="button" onClick={() => onClose(false)} className="text-neutral-400 hover:text-neutral-700">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <form onSubmit={submit} className="p-4 space-y-3 text-xs">
-          {canMonthly && (
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setKind('dated')} className={toggle(kind === 'dated')}>Day expense</button>
-              <button type="button" onClick={() => setKind('monthly')} className={toggle(kind === 'monthly')}>Monthly fixed</button>
-            </div>
-          )}
-          {kind === 'dated' ? (
-            <label className="block">
-              <span className="block font-semibold text-[#1E1E24] mb-1">Date</span>
-              <input type="date" value={dateKey} max={today()} onChange={(e) => setDateKey(e.target.value)} className={field} />
-            </label>
-          ) : (
-            <label className="block">
-              <span className="block font-semibold text-[#1E1E24] mb-1">Month</span>
-              <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={field} />
-            </label>
-          )}
-          <label className="block">
-            <span className="block font-semibold text-[#1E1E24] mb-1">Amount (₹)</span>
-            <input type="number" step="any" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 950" className={field} />
-          </label>
-          <label className="block">
-            <span className="block font-semibold text-[#1E1E24] mb-1">Category</span>
-            <select value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)} className={field}>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="block font-semibold text-[#1E1E24] mb-1">Note {category === 'OTHER' ? '(required)' : '(optional)'}</span>
-            <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Commercial cylinder" className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]" />
-          </label>
-          {kind === 'dated' && (
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setMethod('CASH')} className={toggle(method === 'CASH')}>Cash</button>
-              <button type="button" onClick={() => setMethod('UPI')} className={toggle(method === 'UPI')}>UPI</button>
-            </div>
-          )}
-          <p className="text-[10px] text-[#6B6B75]">Raw materials and packaging go in Purchase (they are counted through recipe cost).</p>
-          {error && <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">{error}</p>}
-          <div className="pt-1 flex gap-2">
-            <button type="button" onClick={() => onClose(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] font-semibold text-[#6B6B75]">Cancel</button>
-            <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white font-bold">Save</button>
+    <Modal
+      open
+      size="sm"
+      onClose={() => onClose(false)}
+      dismissible={!busy}
+      title={initial ? 'Edit expense' : 'Add expense'}
+      description="Raw materials and packaging go in Purchase (they are counted through recipe cost)."
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onClose(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button size="lg" loading={busy} onClick={() => submit()}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-4">
+        {canMonthly && (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Type">
+            <Chip block selected={kind === 'dated'} onClick={() => setKind('dated')}>
+              Day expense
+            </Chip>
+            <Chip block selected={kind === 'monthly'} onClick={() => setKind('monthly')}>
+              Monthly fixed
+            </Chip>
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+        <Input
+          label="Amount"
+          numeric
+          type="number"
+          step="any"
+          min="0"
+          prefix="₹"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="e.g. 950"
+          className="text-lg font-bold"
+        />
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium text-ink">Category</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Category">
+            {EXPENSE_CATEGORIES.map((c) => (
+              <Chip key={c} selected={category === c} onClick={() => setCategory(c)}>
+                {CATEGORY_LABEL[c]}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        {kind === 'dated' ? (
+          <Input label="Date" type="date" value={dateKey} max={today()} onChange={(e) => setDateKey(e.target.value)} />
+        ) : (
+          <Input label="Month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+        )}
+        <Input
+          label={`Note ${category === 'OTHER' ? '(required)' : '(optional)'}`}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="e.g. Commercial cylinder"
+        />
+        {kind === 'dated' && (
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-ink">Paid by</p>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Paid by">
+              <Chip block selected={method === 'CASH'} onClick={() => setMethod('CASH')}>
+                Cash
+              </Chip>
+              <Chip block selected={method === 'UPI'} onClick={() => setMethod('UPI')}>
+                UPI
+              </Chip>
+            </div>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="rounded-control border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+      </form>
+    </Modal>
   );
 }
 
@@ -137,63 +169,91 @@ export const ExpensesPanel: React.FC<{ onChanged: () => void }> = ({ onChanged }
 
   return (
     <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <Card padding="lg" className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B6B75]">{isAdmin ? 'Expenses this month' : 'Expenses (last 7 days)'}</span>
-            <div className="text-xl font-extrabold text-[#1E1E24]">₹{formatPrice(total)}</div>
+            <p className="text-[13px] font-medium text-muted">{isAdmin ? 'Expenses in month' : 'Expenses (last 7 days)'}</p>
+            <p className="mt-1 text-[28px] font-bold leading-9 tracking-tight tabular-nums text-ink">{rupees(total)}</p>
           </div>
           {isAdmin && (
-            <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="px-2 py-1 bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg text-[11px] font-bold text-[#1E1E24]" />
+            <Input
+              type="month"
+              aria-label="Month"
+              value={month}
+              onChange={(e) => e.target.value && setMonth(e.target.value)}
+              wrapperClassName="w-[170px] space-y-0"
+              className="tabular-nums"
+            />
           )}
         </div>
-        <div className="grid grid-cols-3 gap-2 text-[11px]">
-          <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">Cash</span><span className="font-bold text-[#1E1E24]">₹{formatPrice(cash)}</span></div>
-          <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">UPI</span><span className="font-bold text-[#1E1E24]">₹{formatPrice(upi)}</span></div>
-          <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">Monthly fixed</span><span className="font-bold text-[#1E1E24]">₹{formatPrice(fixed)}</span></div>
-        </div>
+        <dl className="grid grid-cols-3 gap-2">
+          {([
+            ['Cash', cash],
+            ['UPI', upi],
+            ['Monthly fixed', fixed],
+          ] as const).map(([label, value]) => (
+            <div key={label} className="rounded-control bg-surface-2 px-3 py-2">
+              <dt className="text-[12px] text-muted">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-ink">{rupees(value)}</dd>
+            </div>
+          ))}
+        </dl>
         {byCategory.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {byCategory.map(({ c, sum }) => (
-              <span key={c} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FF6B35]/10 text-[#1E1E24]">{CATEGORY_LABEL[c]} ₹{formatPrice(sum)}</span>
+              <Badge key={c} tone="brand">
+                {CATEGORY_LABEL[c]} {rupees(sum)}
+              </Badge>
             ))}
           </div>
         )}
-        <button type="button" onClick={() => setEditing('new')} className="w-full bg-[#1E1E24] text-white font-semibold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-1.5">
-          <Plus className="w-3.5 h-3.5" /> Add expense
-        </button>
-      </div>
+        <Button size="lg" fullWidth leftIcon={<Plus className="h-5 w-5" />} onClick={() => setEditing('new')}>
+          Add expense
+        </Button>
+      </Card>
 
-      <div className="bg-white rounded-2xl border border-[#E2E4E8] shadow-xs divide-y divide-[#E2E4E8]/70">
+      <Card padding="none">
         {visible.length === 0 ? (
-          <div className="p-4 text-xs text-[#6B6B75] text-center">No expenses yet.</div>
+          <EmptyState
+            icon={<Wallet />}
+            title="No expenses yet"
+            description="Add rent, gas, electricity and other spending so profit stays correct."
+          />
         ) : (
-          visible.map((e) => (
-            <div key={e.id} className="p-3 flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <div className="font-bold text-[#1E1E24]">
-                  {CATEGORY_LABEL[e.category]}
-                  {e.kind === 'monthly' && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-100 text-[#6B6B75]">MONTHLY</span>}
+          <ul className="divide-y divide-line">
+            {visible.map((e) => (
+              <li key={e.id} className="flex items-center gap-3 py-2 pl-4 pr-2">
+                <div className="min-w-0 flex-1 py-1">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    {CATEGORY_LABEL[e.category]}
+                    {e.kind === 'monthly' && (
+                      <Badge size="sm" tone="neutral">
+                        Monthly
+                      </Badge>
+                    )}
+                  </p>
+                  <p className="truncate text-[12px] text-muted tabular-nums">
+                    {e.kind === 'monthly' ? e.month : e.dateKey}
+                    {e.method ? ` · ${e.method === 'CASH' ? 'Cash' : 'UPI'}` : ''}
+                    {e.note ? ` · ${e.note}` : ''} · {e.byName}
+                  </p>
                 </div>
-                <div className="text-[10px] text-[#6B6B75] truncate">
-                  {e.kind === 'monthly' ? e.month : e.dateKey}
-                  {e.method ? ` · ${e.method}` : ''}
-                  {e.note ? ` · ${e.note}` : ''} · {e.byName}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-extrabold text-[#1E1E24]">₹{formatPrice(e.amount)}</span>
+                <span className="text-sm font-semibold tabular-nums text-ink">{rupees(e.amount)}</span>
                 {isAdmin && (
-                  <>
-                    <button type="button" onClick={() => setEditing(e)} className="text-[#6B6B75] hover:text-[#1E1E24] p-1"><Pencil className="w-3.5 h-3.5" /></button>
-                    <button type="button" onClick={() => remove(e)} className="text-red-500 hover:text-red-700 p-1"><Trash2 className="w-3.5 h-3.5" /></button>
-                  </>
+                  <div className="flex shrink-0">
+                    <Button variant="ghost" size="icon" aria-label={`Edit ${CATEGORY_LABEL[e.category]} ${rupees(e.amount)}`} onClick={() => setEditing(e)}>
+                      <Pencil className="h-4 w-4 text-muted" />
+                    </Button>
+                    <Button variant="ghost" size="icon" aria-label={`Delete ${CATEGORY_LABEL[e.category]} ${rupees(e.amount)}`} onClick={() => remove(e)}>
+                      <Trash2 className="h-4 w-4 text-danger" />
+                    </Button>
+                  </div>
                 )}
-              </div>
-            </div>
-          ))
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+      </Card>
 
       {editing && (
         <ExpenseForm

@@ -1,12 +1,15 @@
-// Phase 4b: refund a bill (full or partial). Existing modal styles.
+// Phase 4b: refund a bill (full or partial). Phase 6c: rebuilt with the kit.
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type { BillWithItems } from '../types';
 import { formatPrice } from '../utils/format';
 import { createRefund, METHOD_LABEL, refundMethodFor, refundableAmount, refundedAmount, refundsForBill } from '../refunds/refunds';
 import { authController } from '../auth/authController';
 import { allowChangeOn, todayKey } from '../closing/guards';
 import { toDateKey } from '../finance/profit';
+import { Button, Chip, Input, Modal } from '../ui';
+
+const rupees = (n: number) => `₹${formatPrice(n)}`;
 
 export const RefundModal: React.FC<{ bill: BillWithItems; onClose: (refunded: boolean) => void }> = ({ bill, onClose }) => {
   const left = refundableAmount(bill);
@@ -17,8 +20,8 @@ export const RefundModal: React.FC<{ bill: BillWithItems; onClose: (refunded: bo
   const method = refundMethodFor(bill.bill.paymentMode);
   const previous = refundsForBill(bill.bill.billNumber);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setError(null);
     const amount = parseFloat(amountText);
     if (!(amount > 0)) {
@@ -43,76 +46,83 @@ export const RefundModal: React.FC<{ bill: BillWithItems; onClose: (refunded: bo
     onClose(true);
   };
 
+  const stats: [string, number][] = [
+    ['Bill total', bill.bill.totalAmount],
+    ['Refunded', refundedAmount(bill.bill.billNumber)],
+    ['Left', left],
+  ];
+
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
-        <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-          <h3 className="font-bold text-[#1E1E24] text-base">Refund {bill.bill.billNumber}</h3>
-          <button type="button" onClick={() => onClose(false)} className="text-neutral-400 hover:text-neutral-700">
-            <X className="w-5 h-5" />
-          </button>
+    <Modal
+      open
+      size="sm"
+      onClose={() => onClose(false)}
+      dismissible={!busy}
+      title={`Refund ${bill.bill.billNumber}`}
+      description="Counts on today's sales. Stock and recipe cost are not changed. Needs an Admin PIN."
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onClose(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="danger" size="lg" loading={busy} disabled={left <= 0} onClick={() => submit()} leftIcon={<RotateCcw className="h-4 w-4" />}>
+            {busy ? 'Saving' : `Refund ${rupees(parseFloat(amountText) > 0 ? parseFloat(amountText) : 0)}`}
+          </Button>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="space-y-4">
+        <dl className="grid grid-cols-3 gap-2">
+          {stats.map(([label, value]) => (
+            <div key={label} className="rounded-control bg-surface-2 px-3 py-2">
+              <dt className="text-[12px] text-muted">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-ink">{rupees(value)}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {previous.length > 0 && (
+          <ul className="space-y-1 text-[12px] text-muted tabular-nums">
+            {previous.map((r) => (
+              <li key={r.refundNumber}>
+                {r.refundNumber} · {r.dateKey} · {rupees(r.amount)} · {r.reason}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="flex items-end gap-2">
+          <Input
+            label="Amount to refund"
+            numeric
+            type="number"
+            step="any"
+            min="0"
+            prefix="₹"
+            value={amountText}
+            onChange={(e) => setAmountText(e.target.value)}
+            wrapperClassName="flex-1"
+            className="font-semibold"
+          />
+          <Chip selected={parseFloat(amountText) === left} onClick={() => setAmountText(left.toFixed(2))}>
+            Full
+          </Chip>
         </div>
-        <form onSubmit={submit} className="p-4 space-y-3 text-xs">
-          <div className="grid grid-cols-3 gap-2">
-            <div className="bg-[#F8F9FA] rounded-xl p-2">
-              <span className="text-[#6B6B75] block">Bill total</span>
-              <span className="font-bold text-[#1E1E24]">₹{formatPrice(bill.bill.totalAmount)}</span>
-            </div>
-            <div className="bg-[#F8F9FA] rounded-xl p-2">
-              <span className="text-[#6B6B75] block">Refunded</span>
-              <span className="font-bold text-[#1E1E24]">₹{formatPrice(refundedAmount(bill.bill.billNumber))}</span>
-            </div>
-            <div className="bg-[#F8F9FA] rounded-xl p-2">
-              <span className="text-[#6B6B75] block">Left</span>
-              <span className="font-bold text-[#1E1E24]">₹{formatPrice(left)}</span>
-            </div>
-          </div>
-          {previous.length > 0 && (
-            <div className="text-[10px] text-[#6B6B75]">
-              {previous.map((r) => (
-                <div key={r.refundNumber}>{r.refundNumber} · {r.dateKey} · ₹{formatPrice(r.amount)} · {r.reason}</div>
-              ))}
-            </div>
-          )}
-          <label className="block">
-            <span className="block font-semibold text-[#1E1E24] mb-1">Amount to refund (₹)</span>
-            <div className="flex gap-2">
-              <input
-                type="number"
-                step="any"
-                min="0"
-                value={amountText}
-                onChange={(e) => setAmountText(e.target.value)}
-                className="flex-1 px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
-              />
-              <button type="button" onClick={() => setAmountText(left.toFixed(2))} className="px-3 rounded-xl border border-[#E2E4E8] font-bold text-[#1E1E24]">
-                Full
-              </button>
-            </div>
-          </label>
-          <label className="block">
-            <span className="block font-semibold text-[#1E1E24] mb-1">Reason</span>
-            <input
-              type="text"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. wrong item, cold food"
-              className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
-            />
-          </label>
-          <p className="text-[11px] text-[#1E1E24]"><span className="text-[#6B6B75]">Money goes back as:</span> <strong>{METHOD_LABEL[method]}</strong></p>
-          <p className="text-[10px] text-[#6B6B75]">Counts on today's sales. Stock and recipe cost are not changed. Needs an Admin PIN.</p>
-          {error && <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">{error}</p>}
-          <div className="pt-1 flex gap-2">
-            <button type="button" onClick={() => onClose(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] font-semibold text-[#6B6B75]">
-              Cancel
-            </button>
-            <button type="submit" disabled={busy || left <= 0} className="flex-1 py-2.5 rounded-xl bg-red-600 text-white font-bold disabled:opacity-50">
-              {busy ? 'Saving…' : 'Refund'}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+
+        <Input label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. wrong item, cold food" />
+
+        <p className="text-[13px] text-muted">
+          Money goes back as <strong className="font-semibold text-ink">{METHOD_LABEL[method]}</strong>
+        </p>
+
+        {error && (
+          <p role="alert" className="rounded-control border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
+            {error}
+          </p>
+        )}
+        {/* Enter key submits */}
+        <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+      </form>
+    </Modal>
   );
 };
