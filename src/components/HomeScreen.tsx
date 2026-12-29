@@ -41,6 +41,16 @@ interface HomeScreenProps {
 
 const rupees = (n: number) => `₹${formatPrice(n)}`;
 
+/** "MZB-20261229-0002" -> "No. 0002" style short number (the full number is on the receipt). */
+function shortBillNo(billNumber: string): string {
+  const last = String(billNumber).split('-').pop();
+  return last && last !== billNumber ? `#${last}` : billNumber;
+}
+
+function modeTone(mode: string): 'success' | 'info' | 'neutral' | 'warning' {
+  return mode === 'CASH' ? 'success' : mode === 'UPI' ? 'info' : mode === 'OTHER' ? 'neutral' : 'warning';
+}
+
 /** "Mon, 29 Dec" */
 function shortDate(ts: number): string {
   return new Date(ts).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -356,17 +366,19 @@ export function HomeScreen({ bills, menuItems, currentStaff, onNavigate, onSelec
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-ink">
-                        {b.bill.customerName?.trim() || b.bill.billNumber}
+                        {b.bill.customerName?.trim() || `Bill ${shortBillNo(b.bill.billNumber)}`}
                       </p>
-                      <p className="truncate text-[12px] text-muted tabular-nums">
-                        {b.bill.customerName?.trim() ? `${b.bill.billNumber} · ` : ''}
-                        {b.bill.itemCount ?? b.items.length} items · {formatTime(b.bill.timestamp)}
-                        {new Date(b.bill.timestamp).toDateString() !== new Date(now).toDateString() && ` · ${shortDate(b.bill.timestamp)}`}
+                      <p className="mt-0.5 flex items-center gap-2 text-[12px] text-muted tabular-nums">
+                        <Badge tone={modeTone(b.bill.paymentMode)} size="sm">
+                          {PAYMENT_LABEL[b.bill.paymentMode] ?? b.bill.paymentMode}
+                        </Badge>
+                        <span className="truncate">
+                          {formatTime(b.bill.timestamp)}
+                          {new Date(b.bill.timestamp).toDateString() !== new Date(now).toDateString() && ` · ${shortDate(b.bill.timestamp)}`}
+                          {b.bill.customerName?.trim() ? ` · ${shortBillNo(b.bill.billNumber)}` : ''}
+                        </span>
                       </p>
                     </div>
-                    <Badge tone={b.bill.paymentMode === 'CASH' ? 'success' : b.bill.paymentMode === 'UPI' ? 'info' : b.bill.paymentMode === 'OTHER' ? 'neutral' : 'warning'} size="sm">
-                      {PAYMENT_LABEL[b.bill.paymentMode] ?? b.bill.paymentMode}
-                    </Badge>
                     <span className="w-24 text-right text-sm font-semibold tabular-nums text-ink">{rupees(b.bill.totalAmount)}</span>
                     <ChevronRight className="h-4 w-4 shrink-0 text-faint" aria-hidden="true" />
                   </button>

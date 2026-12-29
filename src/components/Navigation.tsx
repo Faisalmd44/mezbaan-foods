@@ -68,13 +68,14 @@ export const Navigation: React.FC<NavigationProps> = ({
           <div className="flex min-w-0 shrink items-center gap-2.5">
             <img
               src="/mezbaan-logo.png"
-              alt=""
+              alt="MEZBAAN"
               className="h-8 w-8 shrink-0 rounded-[10px] bg-ink object-contain p-1 dark:bg-canvas"
               onError={(e) => {
                 (e.target as HTMLElement).style.display = 'none';
               }}
             />
-            <div className="min-w-0 leading-tight">
+            {/* Name hidden on narrow phones so the buttons keep 44px; the logo stays. */}
+            <div className="hidden min-w-0 leading-tight min-[400px]:block">
               <h1 className="truncate text-[15px] font-bold tracking-tight text-ink">MEZBAAN</h1>
               <p className="hidden text-[11px] text-muted md:block">Fast Food & Quick Service</p>
             </div>

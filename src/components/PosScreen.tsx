@@ -315,7 +315,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
       {cartLines.map((line) => (
         <li key={line.itemId} className="flex items-center gap-3 py-2">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-ink">{line.name}</p>
+            <p className="line-clamp-2 text-sm font-semibold leading-5 text-ink">{line.name}</p>
             <p className="text-[12px] tabular-nums text-muted">
               {rupees(line.unitPrice)} × {line.quantity}
             </p>
@@ -395,8 +395,10 @@ export const PosScreen: React.FC<PosScreenProps> = ({
 
   return (
     <div
-      className="flex flex-1 overflow-hidden bg-canvas"
-      style={{ height: `calc(100dvh - 56px - ${BOTTOM_NAV_HEIGHT_PX}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))` }}
+      // Fixed height (not flex-1): the page column is taller than the screen, and the
+      // bill bar must sit just above the bottom tabs.
+      className="flex flex-none overflow-hidden bg-canvas"
+      style={{ height: `calc(100dvh - 57px - ${BOTTOM_NAV_HEIGHT_PX}px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))` }}
     >
       {/* MENU */}
       <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
