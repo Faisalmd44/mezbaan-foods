@@ -25,6 +25,9 @@ export interface RecipeRawUnitItem {
   name: string;
   unit: string;
   unitRate: number;
+  /** Phase 5: purchase item this ingredient comes from, and base units used per 1 ingredient unit. */
+  stockItemId?: string;
+  stockQty?: number;
 }
 
 const RECIPE_STORAGE_KEY = KEYS.ITEM_RECIPES;

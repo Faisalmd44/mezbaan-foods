@@ -24,19 +24,21 @@ export type Permission =
   | 'suppliers.manage'   // Edit / delete suppliers and supplier payments
   | 'day.close'          // Close a day (cash count) (Phase 4e)
   | 'day.reopen'         // Reopen a closed day
-  | 'closed.day.edit';   // Change anything dated on a closed day / sell after closing
+  | 'closed.day.edit'    // Change anything dated on a closed day / sell after closing
+  | 'stock.waste'        // Record wastage (Phase 5)
+  | 'stock.manage';      // Stock counts, adjustments, units / reorder levels, ingredient links
 
 const ALL: Permission[] = [
   'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
   'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
   'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage', 'suppliers.add', 'suppliers.manage',
-  'day.close', 'day.reopen', 'closed.day.edit'
+  'day.close', 'day.reopen', 'closed.day.edit', 'stock.waste', 'stock.manage'
 ];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   ADMIN: ALL,
   // Billing, sales list, khata entries, purchases (+ own attendance).
-  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add', 'suppliers.add', 'day.close'],
+  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add', 'suppliers.add', 'day.close', 'stock.waste'],
   // Own attendance and own khata only.
   FOOD_MAKER: ['attendance.own'],
   KITCHEN_HELPER: ['attendance.own'],
@@ -66,12 +68,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'suppliers.manage': 'changing suppliers or payments',
   'day.close': 'closing the day',
   'day.reopen': 'reopening a closed day',
-  'closed.day.edit': 'a change on a closed day'
+  'closed.day.edit': 'a change on a closed day',
+  'stock.waste': 'recording wastage',
+  'stock.manage': 'stock counts and stock setup'
 };
 
 /** Actions that always ask for a PIN (approved list), on top of the permission check. */
 export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
-  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage', 'suppliers.manage', 'day.reopen', 'closed.day.edit'
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage', 'suppliers.manage', 'day.reopen', 'closed.day.edit', 'stock.manage'
 ]);
 
 export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {
