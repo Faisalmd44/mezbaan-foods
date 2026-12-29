@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { THEMES, TOUCH_MIN_PX, cssVarName, type ThemeColors, type ThemeName } from '../src/ui/tokens';
-import { BUTTON_SIZES, BADGE_TONES, buttonClass, badgeClass, inputClass, cardClass, modalPanelClass } from '../src/ui/styles';
+import { BUTTON_SIZES, BADGE_TONES, buttonClass, badgeClass, inputClass, cardClass, modalPanelClass, chipClass, SWITCH_HIT } from '../src/ui/styles';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
@@ -101,6 +101,8 @@ test('every button size and the text field are at least 44px tall', () => {
   }
   assert.ok(px(BUTTON_SIZES.icon, 'min-w') >= TOUCH_MIN_PX, 'icon button width');
   assert.ok(px(inputClass(), 'min-h') >= TOUCH_MIN_PX, 'input height');
+  assert.ok(px(chipClass(), 'min-h') >= TOUCH_MIN_PX, 'chip height');
+  assert.ok(px(SWITCH_HIT, 'min-h') >= TOUCH_MIN_PX && px(SWITCH_HIT, 'min-w') >= TOUCH_MIN_PX, 'switch tap area');
   assert.equal(TOUCH_MIN_PX, 44);
 });
 
@@ -143,6 +145,10 @@ test('fonts are bundled: no internet font links, and every @font-face file exist
 const KIT_FILES = [
   ...readdirSync(join(root, 'src/ui')).filter((f) => /\.tsx?$/.test(f) && f !== 'tokens.ts').map((f) => `src/ui/${f}`),
   'src/components/DesignPreview.tsx',
+  // Phase 6 redesigned screens follow the same rules.
+  'src/components/Navigation.tsx',
+  'src/components/HomeScreen.tsx',
+  'src/components/PosScreen.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {

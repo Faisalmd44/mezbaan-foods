@@ -146,3 +146,40 @@ export function modalPanelClass(size: ModalSize = 'md'): string {
     MODAL_SIZES[size],
   );
 }
+
+// ---------------------------------------------------------------- Chip
+
+/**
+ * Pill toggle for filters and choices (categories, discount %, payment
+ * mode). Selected = slate fill (inverts in dark mode), like Square's chips.
+ */
+export function chipClass(opts: { selected?: boolean; block?: boolean } = {}): string {
+  const { selected = false, block = false } = opts;
+  return cx(
+    'inline-flex min-h-[44px] shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-semibold',
+    FOCUS_RING,
+    PRESS,
+    'disabled:pointer-events-none disabled:opacity-50',
+    selected ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-muted hover:border-line-strong hover:text-ink',
+    block && 'w-full rounded-control',
+  );
+}
+
+// ---------------------------------------------------------------- Switch
+
+/** 44px tap area around a 24px track. */
+export const SWITCH_HIT = 'relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full disabled:opacity-50';
+
+export function switchTrackClass(checked: boolean): string {
+  return cx(
+    'relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-150 motion-reduce:transition-none',
+    checked ? 'bg-success' : 'bg-line-strong',
+  );
+}
+
+export function switchThumbClass(checked: boolean): string {
+  return cx(
+    'inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-150 motion-reduce:transition-none',
+    checked ? 'translate-x-[22px]' : 'translate-x-0.5',
+  );
+}

@@ -126,7 +126,10 @@ test('permission matrix matches the approved roles', () => {
   assert.deepEqual(['POS', 'SALES', 'MENU', 'STAFF', 'SETTINGS'].filter((s) => canOpenScreen(cashier, s as any)), ['POS', 'SALES', 'STAFF']);
   assert.deepEqual(['POS', 'SALES', 'MENU', 'STAFF', 'SETTINGS'].filter((s) => canOpenScreen(worker, s as any)), ['STAFF']);
   assert.equal(firstAllowedScreen(worker), 'STAFF');
-  assert.equal(firstAllowedScreen(admin), 'POS');
+  assert.equal(firstAllowedScreen(admin), 'HOME');
+  assert.equal(firstAllowedScreen(cashier), 'HOME');
+  assert.ok(canOpenScreen(cashier, 'HOME'));
+  assert.ok(!canOpenScreen(worker, 'HOME'));
 });
 
 // ---------- sign-in flows ----------
