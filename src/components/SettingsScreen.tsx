@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   Check,
   Moon,
-  Sun
+  Sun,
+  Palette
 } from 'lucide-react';
 import { exportAppDataJSON, restoreAppDataJSON, type RestoreResult,
   getLowStockThreshold,
@@ -26,6 +27,8 @@ import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 import { authController } from '../auth/authController';
 import { KhataConversionCard } from './KhataConversionCard';
 import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
+import { Button, Card, CardHeader } from '../ui';
+import { DesignPreview } from './DesignPreview';
 
 function restoreFailureText(result: RestoreResult): string {
   const unchanged = result.error && result.error.includes("could not undo")
@@ -57,6 +60,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [syncStatus, setSyncStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => getDarkMode());
+  const [showDesignPreview, setShowDesignPreview] = useState(false);
 
   const handleToggleDarkMode = () => {
     const next = !darkMode;
@@ -196,6 +200,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           {darkMode ? '🌙 ON' : '☀️ OFF'}
         </button>
       </div>
+
+      {/* Phase 6a: preview of the new component kit (no data involved). */}
+      <Card className="mt-4">
+        <CardHeader
+          icon={<Palette />}
+          title="New design preview"
+          subtitle="Buttons, cards, fields and sheets for the Phase 6 redesign"
+          action={
+            <Button variant="secondary" onClick={() => setShowDesignPreview(true)}>
+              Open
+            </Button>
+          }
+        />
+      </Card>
+      <DesignPreview open={showDesignPreview} onClose={() => setShowDesignPreview(false)} />
 
 
 

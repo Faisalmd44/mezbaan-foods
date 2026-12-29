@@ -1,13 +1,167 @@
 @import "tailwindcss";
 
+/* ==========================================================================
+   MEZBAAN design system (Phase 6a)
+   Colour values must match src/ui/tokens.ts (checked by
+   tests/designSystem.test.ts). Use the Tailwind names in new code:
+   bg-canvas, bg-surface, bg-surface-2, border-line, text-ink, text-muted,
+   bg-brand-fill, text-brand-text, bg-success-soft text-success, ...
+   ========================================================================== */
+
+/* Fonts ship inside the app (public/fonts, SIL Open Font License), so text
+   looks the same with no internet. Variable fonts: one file per family. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('/fonts/PlusJakartaSans-Variable.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('/fonts/JetBrainsMono-Variable.ttf') format('truetype');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* `dark:` utilities follow the app's own Dark Mode switch (html.dark),
+   not the phone's system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --mz-canvas: #F8F9FB;
+  --mz-surface: #FFFFFF;
+  --mz-surface-2: #F2F3F6;
+  --mz-line: #E2E4E8;
+  --mz-line-strong: #C9CCD3;
+  --mz-ink: #1E1E24;
+  --mz-muted: #6B6B75;
+  --mz-faint: #9A9AA3;
+  --mz-brand: #FF6B35;
+  --mz-brand-fill: #CC4A14;
+  --mz-brand-fill-pressed: #B83F12;
+  --mz-brand-text: #C2410C;
+  --mz-brand-soft: #FFF1EB;
+  --mz-on-brand: #FFFFFF;
+  --mz-success: #047857;
+  --mz-success-soft: #ECFDF5;
+  --mz-warning: #B45309;
+  --mz-warning-soft: #FFFBEB;
+  --mz-danger: #BE123C;
+  --mz-danger-fill: #E11D48;
+  --mz-danger-soft: #FFF1F2;
+  --mz-info: #4338CA;
+  --mz-info-soft: #EEF2FF;
+  --mz-overlay: rgba(18, 18, 22, 0.48);
+}
+
+html.dark {
+  --mz-canvas: #121216;
+  --mz-surface: #1E1E24;
+  --mz-surface-2: #26262E;
+  --mz-line: #2E2E37;
+  --mz-line-strong: #41414C;
+  --mz-ink: #F4F4F6;
+  --mz-muted: #A1A1AA;
+  --mz-faint: #71717A;
+  --mz-brand: #FF6B35;
+  --mz-brand-fill: #CC4A14;
+  --mz-brand-fill-pressed: #B83F12;
+  --mz-brand-text: #FF8A5C;
+  --mz-brand-soft: #3A2219;
+  --mz-on-brand: #FFFFFF;
+  --mz-success: #34D399;
+  --mz-success-soft: #123227;
+  --mz-warning: #FBBF24;
+  --mz-warning-soft: #33290F;
+  --mz-danger: #FB7185;
+  --mz-danger-fill: #E11D48;
+  --mz-danger-soft: #3A1820;
+  --mz-info: #A5B4FC;
+  --mz-info-soft: #22244A;
+  --mz-overlay: rgba(0, 0, 0, 0.6);
+  /* Older screens only: dark buttons/chips (#1E1E24) would vanish on the
+     #1E1E24 dark cards, so they are lifted to this slate. */
+  --mz-legacy-dark-fill: #3A3A44;
+}
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* `inline` makes utilities read the --mz-* variables, so they follow dark mode. */
+@theme inline {
+  --color-canvas: var(--mz-canvas);
+  --color-surface: var(--mz-surface);
+  --color-surface-2: var(--mz-surface-2);
+  --color-line: var(--mz-line);
+  --color-line-strong: var(--mz-line-strong);
+  --color-ink: var(--mz-ink);
+  --color-muted: var(--mz-muted);
+  --color-faint: var(--mz-faint);
+  --color-brand: var(--mz-brand);
+  --color-brand-fill: var(--mz-brand-fill);
+  --color-brand-fill-pressed: var(--mz-brand-fill-pressed);
+  --color-brand-text: var(--mz-brand-text);
+  --color-brand-soft: var(--mz-brand-soft);
+  --color-on-brand: var(--mz-on-brand);
+  --color-success: var(--mz-success);
+  --color-success-soft: var(--mz-success-soft);
+  --color-warning: var(--mz-warning);
+  --color-warning-soft: var(--mz-warning-soft);
+  --color-danger: var(--mz-danger);
+  --color-danger-fill: var(--mz-danger-fill);
+  --color-danger-soft: var(--mz-danger-soft);
+  --color-info: var(--mz-info);
+  --color-info-soft: var(--mz-info-soft);
+  --color-overlay: var(--mz-overlay);
+
+  --radius-control: 12px;
+  --radius-card: 16px;
+
+  /* Only floating layers (sheets, menus) get a shadow; cards use a 1px border. */
+  --shadow-pop: 0 12px 32px -8px rgba(18, 18, 22, 0.18), 0 2px 6px rgba(18, 18, 22, 0.06);
+}
+
 @layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
   }
 }
 
 .font-mono-thermal {
   font-family: 'JetBrains Mono', monospace;
+}
+
+/* Modal enter motion (kept short; off when the phone asks for less motion). */
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ui-sheet-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ui-overlay {
+  animation: ui-fade-in 160ms ease-out;
+}
+.ui-sheet {
+  animation: ui-sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (max-width: 639px) {
+  /* Bottom sheet: keep content above the Android gesture bar. */
+  .ui-sheet {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-overlay,
+  .ui-sheet {
+    animation: none;
+  }
 }
 
 /* Hide scrollbars for clean tab pills */
@@ -73,51 +227,58 @@ nav.fixed {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Night / Dark Mode Theme */
+/* Night / Dark Mode for the older screens.
+   These screens use fixed hex classes, so dark mode remaps them to the
+   tokens above. Screens rebuilt with src/ui need none of this; the block
+   shrinks as Phase 6 replaces each screen. Receipts are never remapped. */
 html.dark,
 html.dark body {
-  background-color: #0F1115 !important;
-  color: #F3F4F6 !important;
+  background-color: var(--mz-canvas) !important;
+  color: var(--mz-ink) !important;
   color-scheme: dark;
 }
 
 html.dark .bg-white:not(#thermal-receipt):not(#thermal-receipt *) {
-  background-color: #1A1D24 !important;
+  background-color: var(--mz-surface) !important;
 }
 
 html.dark .bg-\[\#F8F9FA\]:not(#thermal-receipt):not(#thermal-receipt *),
 html.dark .bg-\[\#F4F5F7\]:not(#thermal-receipt):not(#thermal-receipt *) {
-  background-color: #12151C !important;
+  background-color: var(--mz-canvas) !important;
+}
+
+html.dark .bg-\[\#1E1E24\]:not(#thermal-receipt):not(#thermal-receipt *) {
+  background-color: var(--mz-legacy-dark-fill) !important;
 }
 
 html.dark .border-\[\#E2E4E8\]:not(#thermal-receipt):not(#thermal-receipt *) {
-  border-color: #2A2E39 !important;
+  border-color: var(--mz-line) !important;
 }
 
 html.dark .text-\[\#1E1E24\]:not(#thermal-receipt):not(#thermal-receipt *) {
-  color: #F3F4F6 !important;
+  color: var(--mz-ink) !important;
 }
 
 html.dark .text-\[\#6B6B75\]:not(#thermal-receipt):not(#thermal-receipt *) {
-  color: #9CA3AF !important;
+  color: var(--mz-muted) !important;
 }
 
 html.dark .bg-neutral-100:not(#thermal-receipt):not(#thermal-receipt *),
 html.dark .bg-neutral-200:not(#thermal-receipt):not(#thermal-receipt *) {
-  background-color: #262A34 !important;
-  color: #E5E7EB !important;
+  background-color: var(--mz-surface-2) !important;
+  color: var(--mz-ink) !important;
 }
 
-html.dark input:not(#thermal-receipt *),
-html.dark select:not(#thermal-receipt *),
-html.dark textarea:not(#thermal-receipt *) {
-  background-color: #12151C !important;
-  color: #F3F4F6 !important;
-  border-color: #2E3340 !important;
+html.dark input:not(.ui-field):not(#thermal-receipt *),
+html.dark select:not(.ui-field):not(#thermal-receipt *),
+html.dark textarea:not(.ui-field):not(#thermal-receipt *) {
+  background-color: var(--mz-canvas) !important;
+  color: var(--mz-ink) !important;
+  border-color: var(--mz-line-strong) !important;
 }
 
 html.dark header,
 html.dark nav.fixed {
-  background-color: #161920 !important;
-  border-color: #2A2E39 !important;
+  background-color: var(--mz-surface) !important;
+  border-color: var(--mz-line) !important;
 }
