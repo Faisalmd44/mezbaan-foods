@@ -1,6 +1,7 @@
-// Phase 5: raw-material stock (Purchase → Stock) and ingredient links. Existing card / modal styles.
+// Phase 5: raw-material stock (Purchase → Stock) and ingredient links.
+// Phase 6e: rebuilt with the kit; same rules and permissions.
 import React, { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { AlertTriangle, Package } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { authController } from '../auth/authController';
 import { allowChangeOn, todayKey } from '../closing/guards';
@@ -10,26 +11,17 @@ import {
   BASE_UNITS, itemHistory, linkRawUnit, recordAdjustment, recordCount, recordWastage, setItemStockSetup, stockLevels,
   type BaseUnit, type StockLine
 } from '../inventory/inventory';
+import { Badge, Button, Card, Chip, EmptyState, Input, Modal, cn } from '../ui';
+import { FOCUS_RING, inputClass } from '../ui/styles';
 
-const field = 'w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]';
 const fmtQty = (n: number | null | undefined, unit?: string) => (n === null || n === undefined ? '—' : `${Math.round(n * 1000) / 1000} ${unit ?? ''}`.trim());
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-          <h3 className="font-bold text-[#1E1E24] text-base">{title}</h3>
-          <button type="button" onClick={onClose} className="text-neutral-400 hover:text-neutral-700"><X className="w-5 h-5" /></button>
-        </div>
-        <div className="overflow-y-auto">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 const ErrorLine = ({ text }: { text: string | null }) =>
-  text ? <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">{text}</p> : null;
+  text ? (
+    <p role="alert" className="rounded-control border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
+      {text}
+    </p>
+  ) : null;
 
 /** Link a Recipe Unit Rate (ingredient) to the purchase item it is taken from. */
 export function LinkIngredientModal({ ru, onClose }: { ru: RecipeRawUnitItem; onClose: (changed: boolean) => void }) {
@@ -45,26 +37,57 @@ export function LinkIngredientModal({ ru, onClose }: { ru: RecipeRawUnitItem; on
     onClose(true);
   };
   return (
-    <Modal title={`Stock for: ${ru.name}`} onClose={() => onClose(false)}>
-      <div className="p-4 space-y-3 text-xs">
-        <p className="text-[#6B6B75]">Every sale using 1 × "{ru.unit}" of {ru.name} takes this much out of stock.</p>
-        <label className="block">
-          <span className="block font-semibold mb-1">Purchase item</span>
-          <select value={itemId} onChange={(e) => setItemId(e.target.value)} className={field}>
+    <Modal
+      open
+      size="sm"
+      onClose={() => onClose(false)}
+      title={`Stock for ${ru.name}`}
+      description={`Every sale using 1 × "${ru.unit}" of ${ru.name} takes this much out of stock.`}
+      footer={
+        <>
+          {ru.stockItemId && (
+            <Button variant="secondary" className="text-danger" onClick={() => save(true)}>
+              Unlink
+            </Button>
+          )}
+          <Button size="lg" onClick={() => save()}>
+            Save link
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <label htmlFor="link-item" className="block text-[13px] font-medium text-ink">
+            Purchase item
+          </label>
+          <select id="link-item" value={itemId} onChange={(e) => setItemId(e.target.value)} className={inputClass()}>
             <option value="">Choose…</option>
-            {catalog.map((c) => <option key={c.id} value={c.id}>{c.name}{c.baseUnit ? ` (${c.baseUnit})` : ''}</option>)}
+            {catalog.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.baseUnit ? ` (${c.baseUnit})` : ''}
+              </option>
+            ))}
           </select>
-        </label>
-        <label className="block">
-          <span className="block font-semibold mb-1">Quantity used per 1 {ru.unit} {item?.baseUnit ? `(in ${item.baseUnit})` : ''}</span>
-          <input type="number" step="any" min="0" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={item?.baseUnit === 'kg' ? 'e.g. 0.1' : 'e.g. 1'} className={field} />
-        </label>
-        {item && !item.baseUnit && <p className="text-[11px] text-amber-800">Set this item's unit and pack size in Stock first.</p>}
-        <ErrorLine text={error} />
-        <div className="pt-1 flex gap-2">
-          {ru.stockItemId && <button type="button" onClick={() => save(true)} className="flex-1 py-2.5 rounded-xl border border-red-200 text-red-600 font-semibold">Unlink</button>}
-          <button type="button" onClick={() => save()} className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white font-bold">Save link</button>
         </div>
+        <Input
+          label={`Used per 1 ${ru.unit}${item?.baseUnit ? ` (in ${item.baseUnit})` : ''}`}
+          numeric
+          type="number"
+          step="any"
+          min="0"
+          value={qty}
+          onChange={(e) => setQty(e.target.value)}
+          placeholder={item?.baseUnit === 'kg' ? 'e.g. 0.1' : 'e.g. 1'}
+          suffix={item?.baseUnit}
+        />
+        {item && !item.baseUnit && (
+          <p className="rounded-control border border-warning/25 bg-warning-soft px-3 py-2 text-[13px] text-ink">
+            Set this item's unit and pack size in Stock first.
+          </p>
+        )}
+        <ErrorLine text={error} />
       </div>
     </Modal>
   );
@@ -100,65 +123,121 @@ function ItemModal({ line, onClose }: { line: StockLine; onClose: (changed: bool
     onClose(true);
   };
 
+  const u = item.baseUnit;
   return (
-    <Modal title={item.name} onClose={() => onClose(false)}>
-      <div className="p-4 space-y-3 text-xs">
+    <Modal open size="md" onClose={() => onClose(false)} title={item.name} description={item.unitHint ? `Bought as ${item.unitHint}` : undefined}>
+      <div className="space-y-5">
         {line.tracked && (
-          <div className="grid grid-cols-3 gap-2">
-            <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">In stock</span><span className={`font-bold ${line.low ? 'text-red-600' : ''}`}>{line.stock === null ? 'Not counted' : fmtQty(line.stock, item.baseUnit)}</span></div>
-            <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">Used 7 days</span><span className="font-bold">{fmtQty(line.use7, item.baseUnit)}</span></div>
-            <div className="bg-[#F8F9FA] rounded-xl p-2"><span className="text-[#6B6B75] block">Order now</span><span className="font-bold">{line.suggestedPacks ? `${line.suggestedPacks} × ${item.unitHint}` : '—'}</span></div>
-          </div>
+          <dl className="grid grid-cols-3 gap-2">
+            <div className="rounded-control bg-surface-2 px-3 py-2">
+              <dt className="text-[12px] text-muted">In stock</dt>
+              <dd className={cn('text-sm font-semibold tabular-nums', line.low ? 'text-danger' : 'text-ink')}>{line.stock === null ? 'Not counted' : fmtQty(line.stock, u)}</dd>
+            </div>
+            <div className="rounded-control bg-surface-2 px-3 py-2">
+              <dt className="text-[12px] text-muted">Used 7 days</dt>
+              <dd className="text-sm font-semibold tabular-nums text-ink">{fmtQty(line.use7, u)}</dd>
+            </div>
+            <div className="rounded-control bg-surface-2 px-3 py-2">
+              <dt className="text-[12px] text-muted">Order now</dt>
+              <dd className="text-sm font-semibold tabular-nums text-ink">{line.suggestedPacks ? `${line.suggestedPacks} × ${item.unitHint}` : '—'}</dd>
+            </div>
+          </dl>
+        )}
+
+        {line.tracked && (
+          <section className="space-y-3">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Stock action">
+              <Chip selected={action === 'waste'} onClick={() => setAction('waste')}>
+                Wastage
+              </Chip>
+              {isAdmin && (
+                <Chip selected={action === 'count'} onClick={() => setAction('count')}>
+                  {line.stock === null ? 'Opening count' : 'Count'}
+                </Chip>
+              )}
+              {isAdmin && line.stock !== null && (
+                <Chip selected={action === 'adjust'} onClick={() => setAction('adjust')}>
+                  Adjust
+                </Chip>
+              )}
+            </div>
+            {action && (
+              <div className="space-y-3 rounded-card border border-line p-4">
+                <Input
+                  label={action === 'count' ? 'On the shelf now' : action === 'waste' ? 'Wasted' : 'Change (+ or −)'}
+                  numeric
+                  type="number"
+                  step="any"
+                  value={qty}
+                  onChange={(e) => setQty(e.target.value)}
+                  suffix={u}
+                  className="text-lg font-bold"
+                />
+                <Input
+                  label={action === 'count' ? 'Note (optional)' : 'Reason (required)'}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder={action === 'waste' ? 'e.g. spoiled' : action === 'adjust' ? 'e.g. found extra pack' : ''}
+                  hint={action === 'count' ? "Count after today's purchases are entered: purchases dated today are taken as already on the shelf." : undefined}
+                />
+                <Button fullWidth onClick={saveAction}>
+                  Save {action === 'waste' ? 'wastage' : action === 'count' ? 'count' : 'adjustment'}
+                </Button>
+              </div>
+            )}
+          </section>
         )}
 
         {isAdmin && (
-          <div className="border border-[#E2E4E8] rounded-xl p-2.5 space-y-2">
-            <div className="font-bold">Setup</div>
+          <section className="space-y-3 rounded-card border border-line p-4">
+            <h3 className="text-[15px] font-semibold text-ink">Setup</h3>
             <div className="grid grid-cols-3 gap-2">
-              <label className="block"><span className="block text-[10px] text-[#6B6B75] mb-0.5">Unit</span>
-                <select value={unit} onChange={(e) => setUnit(e.target.value as BaseUnit)} className={field}>{BASE_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select>
-              </label>
-              <label className="block"><span className="block text-[10px] text-[#6B6B75] mb-0.5">Per {item.unitHint || 'pack'}</span>
-                <input type="number" step="any" min="0" value={pack} onChange={(e) => setPack(e.target.value)} placeholder="e.g. 6" className={field} />
-              </label>
-              <label className="block"><span className="block text-[10px] text-[#6B6B75] mb-0.5">Reorder at</span>
-                <input type="number" step="any" min="0" value={reorder} onChange={(e) => setReorder(e.target.value)} placeholder="0" className={field} />
-              </label>
+              <div className="space-y-1.5">
+                <label htmlFor="stock-unit" className="block text-[13px] font-medium text-ink">
+                  Unit
+                </label>
+                <select id="stock-unit" value={unit} onChange={(e) => setUnit(e.target.value as BaseUnit)} className={inputClass()}>
+                  {BASE_UNITS.map((b) => (
+                    <option key={b} value={b}>
+                      {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <Input label={`Per ${item.unitHint || 'pack'}`} numeric type="number" step="any" min="0" value={pack} onChange={(e) => setPack(e.target.value)} placeholder="e.g. 6" />
+              <Input label="Reorder at" numeric type="number" step="any" min="0" value={reorder} onChange={(e) => setReorder(e.target.value)} placeholder="0" />
             </div>
-            <button type="button" onClick={saveSetup} className="w-full py-2 rounded-xl border border-[#E2E4E8] font-bold">Save setup</button>
-          </div>
+            <Button variant="secondary" fullWidth onClick={saveSetup}>
+              Save setup
+            </Button>
+          </section>
         )}
 
-        {line.tracked && (
-          <div className="flex gap-2">
-            <button type="button" onClick={() => setAction('waste')} className={`flex-1 py-2 rounded-xl border font-bold ${action === 'waste' ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'border-[#E2E4E8]'}`}>Wastage</button>
-            {isAdmin && <button type="button" onClick={() => setAction('count')} className={`flex-1 py-2 rounded-xl border font-bold ${action === 'count' ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'border-[#E2E4E8]'}`}>{line.stock === null ? 'Opening count' : 'Count'}</button>}
-            {isAdmin && line.stock !== null && <button type="button" onClick={() => setAction('adjust')} className={`flex-1 py-2 rounded-xl border font-bold ${action === 'adjust' ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'border-[#E2E4E8]'}`}>Adjust</button>}
-          </div>
-        )}
-        {action && (
-          <div className="space-y-2">
-            <input type="number" step="any" value={qty} onChange={(e) => setQty(e.target.value)} className={field}
-              placeholder={action === 'count' ? `On the shelf now (${item.baseUnit})` : action === 'waste' ? `Wasted (${item.baseUnit})` : `Change, + or − (${item.baseUnit})`} />
-            <input value={reason} onChange={(e) => setReason(e.target.value)} className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs"
-              placeholder={action === 'waste' ? 'Reason (required), e.g. spoiled' : action === 'adjust' ? 'Reason (required)' : 'Note (optional)'} />
-            {action === 'count' && <p className="text-[10px] text-[#6B6B75]">Count after today's purchases are entered: purchases dated today are taken as already on the shelf.</p>}
-            <button type="button" onClick={saveAction} className="w-full py-2.5 rounded-xl bg-[#1E1E24] text-white font-bold">Save</button>
-          </div>
-        )}
         <ErrorLine text={error} />
 
         {history.length > 0 && (
-          <div className="border border-[#E2E4E8] rounded-xl divide-y divide-[#E2E4E8]/70 max-h-56 overflow-y-auto">
-            {history.map((h, i) => (
-              <div key={i} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
-                <div className="min-w-0"><div className="font-bold truncate">{h.label}</div><div className="text-[10px] text-[#6B6B75]">{h.dateKey}</div></div>
-                <span className={`font-extrabold shrink-0 ${h.kind === 'count' ? '' : (h.qty ?? 0) < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
-                  {h.kind === 'count' ? '= ' : (h.qty ?? 0) > 0 ? '+' : ''}{fmtQty(h.qty, item.baseUnit)}
-                </span>
-              </div>
-            ))}
-          </div>
+          <section>
+            <h3 className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-muted">Last 30 days</h3>
+            <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-control border border-line">
+              {history.map((h, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-ink">{h.label}</p>
+                    <p className="text-[12px] text-muted tabular-nums">{h.dateKey}</p>
+                  </div>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[13px] font-semibold tabular-nums',
+                      h.kind === 'count' ? 'text-ink' : (h.qty ?? 0) < 0 ? 'text-danger' : 'text-success'
+                    )}
+                  >
+                    {h.kind === 'count' ? '= ' : (h.qty ?? 0) > 0 ? '+' : ''}
+                    {fmtQty(h.qty, u)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </Modal>
@@ -172,46 +251,95 @@ export const StockPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }) 
   const data = useMemo(() => stockLevels(), [tick]);
   const lines = data.lines.filter((l) => (filter === 'ALL' ? true : filter === 'LOW' ? l.low : l.tracked));
   const open = data.lines.find((l) => l.item.id === openId);
-  const chip = (on: boolean) => `px-2.5 py-1 rounded-lg text-[11px] font-bold ${on ? 'bg-[#1E1E24] text-white' : 'text-[#6B6B75]'}`;
+  const trackedCount = data.lines.filter((l) => l.tracked).length;
 
   return (
-    <div className="space-y-3">
-      <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs space-y-2">
-        <div className="grid grid-cols-2 gap-2">
-          <div><span className="text-[11px] font-bold uppercase tracking-wider text-[#6B6B75]">Stock value</span><div className="text-lg font-extrabold text-[#1E1E24]">₹{formatPrice(data.totalValue)}</div></div>
-          <div><span className="text-[11px] font-bold uppercase tracking-wider text-[#6B6B75]">Low stock</span><div className={`text-lg font-extrabold ${data.lowCount ? 'text-red-600' : 'text-emerald-700'}`}>{data.lowCount}</div></div>
-        </div>
-        <p className="text-[10px] text-[#6B6B75]">Stock value is at the latest purchase rate, for reference. Profit still uses recipe cost.</p>
+    <div className="space-y-4">
+      <Card padding="lg" className="space-y-4">
+        <dl className="grid grid-cols-2 gap-3">
+          <div>
+            <dt className="text-[13px] font-medium text-muted">Stock value</dt>
+            <dd className="mt-1 text-[24px] font-bold tabular-nums text-ink">₹{formatPrice(data.totalValue)}</dd>
+          </div>
+          <div>
+            <dt className="text-[13px] font-medium text-muted">Low stock</dt>
+            <dd className={cn('mt-1 text-[24px] font-bold tabular-nums', data.lowCount ? 'text-danger' : 'text-success')}>{data.lowCount}</dd>
+          </div>
+        </dl>
+        <p className="text-[12px] text-muted">Stock value is at the latest purchase rate, for reference. Profit still uses recipe cost.</p>
         {data.unlinked.length > 0 && (
-          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">
-            Not taken from stock yet (link them in Recipe Unit Rates): {data.unlinked.slice(0, 6).map((u) => u.name).join(', ')}{data.unlinked.length > 6 ? '…' : ''}
+          <p className="flex gap-2 rounded-control border border-warning/25 bg-warning-soft px-3 py-2 text-[13px] text-ink">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <span>
+              Not taken from stock yet (link them in Unit rates): {data.unlinked.slice(0, 6).map((x) => x.name).join(', ')}
+              {data.unlinked.length > 6 ? '…' : ''}
+            </span>
           </p>
         )}
-        <div className="flex gap-1 bg-[#F4F5F7] p-1 rounded-xl w-fit">
-          <button type="button" onClick={() => setFilter('TRACKED')} className={chip(filter === 'TRACKED')}>Tracked</button>
-          <button type="button" onClick={() => setFilter('LOW')} className={chip(filter === 'LOW')}>Low ({data.lowCount})</button>
-          <button type="button" onClick={() => setFilter('ALL')} className={chip(filter === 'ALL')}>All items</button>
-        </div>
+      </Card>
+
+      <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1" role="group" aria-label="Show">
+        <Chip selected={filter === 'TRACKED'} onClick={() => setFilter('TRACKED')}>
+          Tracked <span className="tabular-nums opacity-70">{trackedCount}</span>
+        </Chip>
+        <Chip selected={filter === 'LOW'} onClick={() => setFilter('LOW')}>
+          Low <span className="tabular-nums opacity-70">{data.lowCount}</span>
+        </Chip>
+        <Chip selected={filter === 'ALL'} onClick={() => setFilter('ALL')}>
+          All items <span className="tabular-nums opacity-70">{data.lines.length}</span>
+        </Chip>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#E2E4E8] shadow-xs divide-y divide-[#E2E4E8]/70">
+      <Card padding="none">
         {lines.length === 0 ? (
-          <div className="p-4 text-xs text-[#6B6B75] text-center">{filter === 'TRACKED' ? 'No items set up yet. Open "All items" and set a unit and pack size.' : 'Nothing here.'}</div>
+          <EmptyState
+            icon={<Package />}
+            title={filter === 'TRACKED' ? 'No items set up yet' : 'Nothing here'}
+            description={filter === 'TRACKED' ? 'Open "All items", tap an item and set its unit and pack size.' : undefined}
+            action={
+              filter === 'TRACKED' ? (
+                <Button variant="secondary" onClick={() => setFilter('ALL')}>
+                  Show all items
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
-          lines.map((l) => (
-            <button key={l.item.id} type="button" onClick={() => setOpenId(l.item.id)} className={`w-full p-3 flex items-center justify-between gap-2 text-left text-xs ${l.low ? 'bg-red-50' : ''}`}>
-              <div className="min-w-0">
-                <div className="font-bold text-[#1E1E24] truncate">{l.item.name}</div>
-                <div className="text-[10px] text-[#6B6B75] truncate">
-                  {!l.tracked ? 'Not set up' : l.stock === null ? 'Needs opening count' : `Reorder at ${fmtQty(l.item.reorderLevel ?? 0, l.item.baseUnit)} · used 7d ${fmtQty(l.use7, l.item.baseUnit)}`}
-                  {l.suggestedPacks > 0 ? ` · order ${l.suggestedPacks} × ${l.item.unitHint}` : ''}
-                </div>
-              </div>
-              <span className={`font-extrabold shrink-0 ${l.low ? 'text-red-600' : 'text-[#1E1E24]'}`}>{l.tracked && l.stock !== null ? fmtQty(l.stock, l.item.baseUnit) : '—'}</span>
-            </button>
-          ))
+          <ul className="divide-y divide-line">
+            {lines.map((l) => (
+              <li key={l.item.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(l.item.id)}
+                  className={cn('flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2', FOCUS_RING, l.low && 'bg-danger-soft/60')}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-ink">{l.item.name}</span>
+                      {l.low && (
+                        <Badge tone="danger" size="sm">
+                          Low
+                        </Badge>
+                      )}
+                    </p>
+                    <p className="truncate text-[12px] text-muted tabular-nums">
+                      {!l.tracked
+                        ? 'Not set up'
+                        : l.stock === null
+                        ? 'Needs opening count'
+                        : `Reorder at ${fmtQty(l.item.reorderLevel ?? 0, l.item.baseUnit)} · used 7d ${fmtQty(l.use7, l.item.baseUnit)}`}
+                      {l.suggestedPacks > 0 ? ` · order ${l.suggestedPacks} × ${l.item.unitHint}` : ''}
+                    </p>
+                  </div>
+                  <span className={cn('shrink-0 text-sm font-bold tabular-nums', l.low ? 'text-danger' : 'text-ink')}>
+                    {l.tracked && l.stock !== null ? fmtQty(l.stock, l.item.baseUnit) : '—'}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+      </Card>
 
       {open && (
         <ItemModal

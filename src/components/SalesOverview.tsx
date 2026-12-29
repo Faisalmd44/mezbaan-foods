@@ -12,7 +12,7 @@ import { computeProfit, makePeriod } from '../finance/profit';
 import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
 import { loadItemRecipes } from '../utils/recipeCosting';
 import { loadStaffKhata } from '../utils/staffKhata';
-import type { DailyPurchaseLedger } from '../utils/dailyPurchase';
+import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { billToReceipt } from '../utils/billToReceipt';
@@ -42,7 +42,6 @@ const LEDGER_FILTERS: { id: LedgerPaymentFilter; label: string }[] = [
 
 interface Props {
   bills: BillWithItems[];
-  purchaseLedger: DailyPurchaseLedger;
   /** Bumped when expenses / closings change, so profit re-reads them. */
   refreshKey: number;
   onSelectReceipt: (receipt: ReceiptData) => void;
@@ -50,7 +49,7 @@ interface Props {
   onChanged: () => void;
 }
 
-export function SalesOverview({ bills, purchaseLedger, refreshKey, onSelectReceipt, onOpenExpenses, onChanged }: Props) {
+export function SalesOverview({ bills, refreshKey, onSelectReceipt, onOpenExpenses, onChanged }: Props) {
   const [dateFilter, setDateFilter] = useState<DateRangeFilter>('week');
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,11 +76,11 @@ export function SalesOverview({ bills, purchaseLedger, refreshKey, onSelectRecei
       staffKhata: loadStaffKhata(),
       salaryPayments: loadSalaryPayments(),
       overheadByMonth: {},
-      purchaseLedger,
+      purchaseLedger: loadPurchaseLedger(),
       refunds,
       expenses: loadExpenses(),
     });
-  }, [scoped, dateFilter, selectedDayKey, purchaseLedger, refunds, refreshKey]);
+  }, [scoped, dateFilter, selectedDayKey, refunds, refreshKey]);
 
   const scopeLabel = selectedDayKey ? longDate(selectedDayKey) : PERIOD_LABEL[dateFilter];
   const maxDay = Math.max(1, ...week.map((d) => d.total));
