@@ -101,6 +101,7 @@ export class SqliteMirror {
   private started = false;
   private draining: Promise<void> | null = null;
   private writeFailures = 0;
+  private paused = false;
   disabled = false;
 
   constructor(
@@ -347,6 +348,36 @@ export class SqliteMirror {
     return { ok: problems.length === 0, problems, docs: docsReport, tables };
   }
 
+  // ---------- loading for reads (Phase 2c) ----------
+
+  /**
+   * Rebuilds every stored key from SQLite. Each value is checked against the
+   * hash saved with it; a mismatch throws, so a damaged copy is never used.
+   */
+  async loadAllDocs(): Promise<Map<string, string>> {
+    const docs = await this.db.query<{ key: string; mode: string; hash: string; raw_value: string | null; raw_len: number | null }>(
+      `SELECT key, mode, hash, CASE WHEN length(raw_value) > ${CHUNK_CHARS} THEN NULL ELSE raw_value END AS raw_value, length(raw_value) AS raw_len FROM docs WHERE business_id = ?`,
+      [this.businessId]
+    );
+    const out = new Map<string, string>();
+    for (const d of docs) {
+      let value: string;
+      if (d.mode === 'raw') {
+        const len = Number(d.raw_len ?? 0);
+        value = len > CHUNK_CHARS
+          ? await this.readChunked('raw_value', 'docs WHERE business_id = ? AND key = ?', [this.businessId, d.key], len)
+          : d.raw_value ?? '';
+      } else {
+        const spec = SPEC_BY_KEY.get(d.key);
+        if (!spec) throw new Error(`no table for ${d.key}`);
+        value = JSON.stringify(rebuildDoc(spec, await this.readSpecRows(spec)));
+      }
+      if (hashText(value) !== d.hash) throw new Error(`hash mismatch loading ${d.key}`);
+      out.set(d.key, value);
+    }
+    return out;
+  }
+
   // ---------- later launches ----------
 
   /** Rewrites any key whose SQLite copy is missing or out of date. Builds the in-memory diff state. */
@@ -401,16 +432,26 @@ export class SqliteMirror {
     while (this.draining) await this.draining;
   }
 
+  /** Stops applying queued writes (they keep queuing) until resume(). */
+  pause(): void {
+    this.paused = true;
+  }
+
+  resume(): void {
+    this.paused = false;
+    if (this.started) this.kick();
+  }
+
   private kick(): void {
-    if (this.draining || this.disabled) return;
+    if (this.draining || this.disabled || this.paused) return;
     this.draining = this.drain().finally(() => {
       this.draining = null;
-      if (this.pending.size && !this.disabled) this.kick();
+      if (this.pending.size && !this.disabled && !this.paused) this.kick();
     });
   }
 
   private async drain(): Promise<void> {
-    while (this.pending.size && !this.disabled) {
+    while (this.pending.size && !this.disabled && !this.paused) {
       const keys = [...this.pending];
       this.pending.clear();
       const b = new Batches();

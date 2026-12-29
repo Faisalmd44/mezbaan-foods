@@ -15,9 +15,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 )
 
-// Phase 2b: copy business data into SQLite in the background (Android only).
-// localStorage stays the source of truth; see src/data/sqlite/boot.ts.
+// SQLite (Android only), in the background after first render:
+// mirror business data, then read it from SQLite. localStorage is still
+// written first as a safety net. See src/data/sqlite/boot.ts.
 setTimeout(() => {
-  startSqliteMirror().then((status) => console.info('[sqlite] mirror:', status.state));
+  startSqliteMirror().then((r) =>
+    console.info('[sqlite] mirror:', r.mirror.state, '| reads from SQLite:', r.reads?.ok ?? false, r.reads ? `(${r.reads.loadMs} ms)` : '')
+  );
 }, 1500);
 
