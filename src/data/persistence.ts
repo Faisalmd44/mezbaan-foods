@@ -9,6 +9,8 @@ export interface StorageAdapter {
   /** Must throw on failure (e.g. storage full) so callers can roll back. */
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** All stored keys (used by the SQLite importer). */
+  keys?(): string[];
 }
 
 /** Default adapter: the WebView's localStorage. Looked up on each call. */
@@ -25,6 +27,16 @@ export const browserStorageAdapter: StorageAdapter = {
   },
   removeItem(key) {
     globalThis.localStorage?.removeItem(key);
+  },
+  keys() {
+    const ls = globalThis.localStorage;
+    if (!ls) return [];
+    const out: string[] = [];
+    for (let i = 0; i < ls.length; i++) {
+      const k = ls.key(i);
+      if (k !== null) out.push(k);
+    }
+    return out;
   }
 };
 
@@ -71,6 +83,9 @@ export const kv = {
   removeItem(key: string): void {
     adapter.removeItem(key);
     notify(key, null);
+  },
+  keys(): string[] {
+    return adapter.keys ? adapter.keys() : [];
   }
 };
 

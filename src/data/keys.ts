@@ -55,3 +55,9 @@ export const DEVICE_PREF_KEYS: readonly string[] = [
 export function isDevicePrefKey(key: string): boolean {
   return DEVICE_PREF_KEYS.includes(key);
 }
+
+/** Business data: every app key except device preferences. */
+export function isBusinessKey(key: string): boolean {
+  if (isDevicePrefKey(key)) return false;
+  return key.startsWith('mezban_') || key.startsWith('mezbaan_') || (KEYS.GST_RATE_LEGACY as readonly string[]).includes(key);
+}

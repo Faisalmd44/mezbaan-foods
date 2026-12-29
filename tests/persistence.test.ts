@@ -20,6 +20,11 @@ beforeEach(() => {
   setStorageAdapter(browserStorageAdapter);
 });
 
+/** Removes comments so mentions of localStorage in docs don't count. */
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   for (const name of readdirSync(dir)) {
@@ -34,7 +39,7 @@ test('no source file outside src/data/persistence.ts touches localStorage', () =
   const root = new URL('../src', import.meta.url).pathname;
   const offenders = sourceFiles(root)
     .filter((f) => !f.endsWith(join('data', 'persistence.ts')))
-    .filter((f) => /\blocalStorage\b/.test(readFileSync(f, 'utf8')))
+    .filter((f) => /\blocalStorage\b/.test(stripComments(readFileSync(f, 'utf8'))))
     .map((f) => relative(root, f));
   assert.deepEqual(offenders, []);
 });
