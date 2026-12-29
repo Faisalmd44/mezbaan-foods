@@ -19,18 +19,20 @@ export type Permission =
   | 'data.restore'       // Restore from file / Google Sheet
   | 'refund'             // Refund a bill (Phase 4b)
   | 'expenses.add'       // Add an expense (Phase 4c)
-  | 'expenses.manage';   // Edit / delete expenses, see the full expense book
+  | 'expenses.manage'    // Edit / delete expenses, see the full expense book
+  | 'suppliers.add'      // Add suppliers and supplier payments (Phase 4d)
+  | 'suppliers.manage';  // Edit / delete suppliers and supplier payments
 
 const ALL: Permission[] = [
   'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
   'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
-  'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage'
+  'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage', 'suppliers.add', 'suppliers.manage'
 ];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   ADMIN: ALL,
   // Billing, sales list, khata entries, purchases (+ own attendance).
-  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add'],
+  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add', 'suppliers.add'],
   // Own attendance and own khata only.
   FOOD_MAKER: ['attendance.own'],
   KITCHEN_HELPER: ['attendance.own'],
@@ -55,12 +57,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'data.restore': 'restoring data',
   refund: 'a refund',
   'expenses.add': 'adding an expense',
-  'expenses.manage': 'changing expenses'
+  'expenses.manage': 'changing expenses',
+  'suppliers.add': 'adding a supplier or payment',
+  'suppliers.manage': 'changing suppliers or payments'
 };
 
 /** Actions that always ask for a PIN (approved list), on top of the permission check. */
 export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
-  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage'
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage', 'suppliers.manage'
 ]);
 
 export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {

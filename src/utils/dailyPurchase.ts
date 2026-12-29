@@ -7,12 +7,20 @@ export interface PurchaseCatalogItem {
   name: string;
   unitHint: string;
   defaultRate: number; // 0 means blank / variable
+  /** Phase 4d: usual supplier (last one chosen for this item). */
+  supplierId?: string;
 }
+
+/** Phase 4d: how a purchase row was paid. Missing = CASH. */
+export type PurchasePaidBy = 'CASH' | 'UPI' | 'CREDIT';
 
 export interface DailyPurchaseEntry {
   itemId: string;
   qty: number;
   rate: number;
+  /** Phase 4d */
+  paidBy?: PurchasePaidBy;
+  supplierId?: string;
 }
 
 export type DailyPurchaseLedger = Record<string, Record<string, DailyPurchaseEntry>>;

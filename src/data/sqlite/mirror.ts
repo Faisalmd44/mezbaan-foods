@@ -130,6 +130,13 @@ export class SqliteMirror {
     if (!cols.some((c) => c.name === 'ls_copy')) {
       await this.db.execute([{ sql: "ALTER TABLE docs ADD COLUMN ls_copy TEXT NOT NULL DEFAULT 'current'" }]);
     }
+    // Typed columns added in later versions (nullable; raw_json stays the source).
+    // Existing rows get them filled when the row next changes.
+    for (const spec of DOC_SPECS) {
+      const have = new Set((await this.db.query<{ name: string }>(`PRAGMA table_info(${spec.table})`)).map((c) => c.name));
+      const missing = spec.columns.filter((c) => !have.has(c.name));
+      if (missing.length) await this.db.execute(missing.map((c) => ({ sql: `ALTER TABLE ${spec.table} ADD COLUMN ${c.name} ${c.type}` })));
+    }
     await this.db.execute([{ sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", rows: [[String(SCHEMA_VERSION)]] }]);
   }
 

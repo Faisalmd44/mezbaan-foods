@@ -13,7 +13,9 @@ import type { SqlBatch, SqlValue } from './driver';
 // v3 (Phase 3): audit_log table (new table only; nothing existing changes)
 // v4 (Phase 4b): refunds table (new table only)
 // v5 (Phase 4c): expenses table (new table only)
-export const SCHEMA_VERSION = 5;
+// v6 (Phase 4d): suppliers + supplier_payments tables; purchase_entries and
+//     purchase_catalog get paid_by / supplier_id columns (added, nullable)
+export const SCHEMA_VERSION = 6;
 export const DEFAULT_BUSINESS_ID = 'mezbaan';
 
 type ColType = 'TEXT' | 'INTEGER' | 'REAL';
@@ -153,14 +155,17 @@ export const DOC_SPECS: DocSpec[] = [
     columns: [
       { name: 'name', type: 'TEXT', get: (r) => text(r.name) },
       { name: 'unit_hint', type: 'TEXT', get: (r) => text(r.unitHint) },
-      { name: 'default_rate_paise', type: 'INTEGER', get: (r) => paise(r.defaultRate) }
+      { name: 'default_rate_paise', type: 'INTEGER', get: (r) => paise(r.defaultRate) },
+      { name: 'supplier_id', type: 'TEXT', get: (r) => text(r.supplierId) }
     ]
   },
   {
     key: KEYS.PURCHASE_LEDGER, table: 'purchase_entries', shape: 'object2', k1Col: 'date_key', k2Col: 'item_id',
     columns: [
       { name: 'qty', type: 'REAL', get: (v) => real(v?.qty) },
-      { name: 'rate_paise', type: 'INTEGER', get: (v) => paise(v?.rate) }
+      { name: 'rate_paise', type: 'INTEGER', get: (v) => paise(v?.rate) },
+      { name: 'paid_by', type: 'TEXT', get: (v) => text(v?.paidBy ?? 'CASH') },
+      { name: 'supplier_id', type: 'TEXT', get: (v) => text(v?.supplierId) }
     ]
   },
   {
@@ -199,6 +204,24 @@ export const DOC_SPECS: DocSpec[] = [
       { name: 'month', type: 'TEXT', get: (r) => text(r.month) },
       { name: 'amount_paise', type: 'INTEGER', get: (r) => paise(r.amount) },
       { name: 'category', type: 'TEXT', get: (r) => text(r.category) },
+      { name: 'method', type: 'TEXT', get: (r) => text(r.method) }
+    ]
+  },
+  {
+    key: KEYS.SUPPLIERS, table: 'suppliers', shape: 'array', order: 'fromStart',
+    columns: [
+      { name: 'name', type: 'TEXT', get: (r) => text(r.name) },
+      { name: 'phone', type: 'TEXT', get: (r) => text(r.phone) },
+      { name: 'opening_paise', type: 'INTEGER', get: (r) => paise(r.openingBalance) },
+      { name: 'is_active', type: 'INTEGER', get: (r) => bool(r.isActive) }
+    ]
+  },
+  {
+    key: KEYS.SUPPLIER_PAYMENTS, table: 'supplier_payments', shape: 'array', order: 'fromEnd',
+    columns: [
+      { name: 'supplier_id', type: 'TEXT', get: (r) => text(r.supplierId) },
+      { name: 'date_key', type: 'TEXT', get: (r) => text(r.dateKey) },
+      { name: 'amount_paise', type: 'INTEGER', get: (r) => paise(r.amount) },
       { name: 'method', type: 'TEXT', get: (r) => text(r.method) }
     ]
   },
