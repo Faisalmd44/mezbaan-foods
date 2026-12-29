@@ -5,6 +5,8 @@ import type { BillWithItems } from '../types';
 import { formatPrice } from '../utils/format';
 import { createRefund, METHOD_LABEL, refundMethodFor, refundableAmount, refundedAmount, refundsForBill } from '../refunds/refunds';
 import { authController } from '../auth/authController';
+import { allowChangeOn, todayKey } from '../closing/guards';
+import { toDateKey } from '../finance/profit';
 
 export const RefundModal: React.FC<{ bill: BillWithItems; onClose: (refunded: boolean) => void }> = ({ bill, onClose }) => {
   const left = refundableAmount(bill);
@@ -28,6 +30,9 @@ export const RefundModal: React.FC<{ bill: BillWithItems; onClose: (refunded: bo
       return;
     }
     if (!(await authController.requirePermission('refund', `a refund of ₹${formatPrice(amount)} on ${bill.bill.billNumber}`))) return;
+    // Phase 4e: the bill's day or today may be closed.
+    if (!(await allowChangeOn(toDateKey(bill.bill.timestamp), 'a refund for a bill'))) return;
+    if (!(await allowChangeOn(todayKey(), 'a refund'))) return;
     setBusy(true);
     const r = createRefund({ billNumber: bill.bill.billNumber, amount, reason });
     setBusy(false);

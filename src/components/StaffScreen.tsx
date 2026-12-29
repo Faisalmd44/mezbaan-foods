@@ -40,6 +40,8 @@ interface StaffScreenProps {
 
 import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
 import { authController } from '../auth/authController';
+import { allowChangeOn } from '../closing/guards';
+import { isDayClosed } from '../closing/dailyClosing';
 import {
   loadSalaryPayments,
   saveSalaryPayments,
@@ -131,6 +133,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     const amt = parseFloat(khataAmount);
     if (isNaN(amt) || amt <= 0) return;
     if (!(await authController.requirePermission('staff.khata.add', 'adding staff food / advance'))) return;
+    if (!(await allowChangeOn(khataDate, 'a staff khata entry'))) return; // Phase 4e
     const st = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
     if (!st) return;
 
@@ -145,6 +148,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
   const handleMarkAttendance = async (staffId: number, status: AttendanceStatus) => {
     const own = staffId === currentStaff.id && authController.can('attendance.own');
     if (!own && !(await authController.requirePermission('attendance.all', 'marking attendance'))) return;
+    if (!(await allowChangeOn(selectedDate, 'attendance'))) return;
     setAttendance((prev) => {
       const dayRecords = { ...(prev[selectedDate] || {}) };
       if (dayRecords[staffId] === status) {
@@ -163,6 +167,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
 
   const markAllPresent = async () => {
     if (!(await authController.requirePermission('attendance.all', 'marking attendance for everyone'))) return;
+    if (!(await allowChangeOn(selectedDate, 'attendance'))) return;
     setAttendance((prev) => {
       // Adds to the day's records (keeps entries of staff not shown in this list).
       const dayRecords: Record<number, AttendanceStatus> = { ...(prev[selectedDate] || {}) };
@@ -677,6 +682,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                                   type="button"
                                   onClick={async () => {
                                     if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
+                                    if (!(await allowChangeOn(entry.dateStr, 'deleting a khata entry'))) return;
                                     deleteStaffKhataEntry(entry.id);
                                     setKhataEntries(loadStaffKhata());
                                   }}
@@ -692,6 +698,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                             type="button"
                             onClick={async () => {
                               if (!(await authController.requirePermission('khata.delete', 'clearing khata entries'))) return;
+                              const closedDay = summary.entries.map((x) => x.dateStr).find((d) => isDayClosed(d));
+                              if (closedDay && !(await allowChangeOn(closedDay, 'clearing khata entries'))) return;
                               if (window.confirm(`Settle & clear all ${khataMonth} Khata entries for ${s.name}?`)) {
                                 clearStaffMonthKhata(s.id, khataMonth);
                                 setKhataEntries(loadStaffKhata());
@@ -890,6 +898,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                               type="button"
                               onClick={async () => {
                                 if (!(await authController.requirePermission('salary.manage', 'undoing a salary payment'))) return;
+                                if (!(await allowChangeOn(paidRec.paidDate, 'undoing a salary payment'))) return;
                                 const updated = salaryPayments.filter((p) => p.id !== paidRec.id);
                                 setSalaryPayments(updated);
                                 saveSalaryPayments(updated);
@@ -904,6 +913,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                             type="button"
                             onClick={async () => {
                               if (!(await authController.requirePermission('salary.manage', 'salary payments'))) return;
+                              if (!(await allowChangeOn(getTodayDateStr(), 'a salary payment'))) return;
                               if (window.confirm(`Mark ₹${formatPrice(netPayable)} salary PAID to ${s.name} for ${salaryMonth}?`)) {
                                 const rec: SalaryPaymentRecord = {
                                   id: `sal_${Date.now()}_${s.id}`,

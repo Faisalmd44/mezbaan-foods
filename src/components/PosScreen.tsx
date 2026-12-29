@@ -1,5 +1,7 @@
 import { loadCustomerKhata } from '../utils/customerKhata';
 import { recordCustomerKhataSale, recordStaffFoodSale } from '../khata/khataRevenue';
+import { allowSaleNow } from '../closing/guards';
+import { markAfterCloseSale } from '../closing/dailyClosing';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Category, MenuItem, CartLine, PaymentMode, ViewMode, Staff, ReceiptData } from '../types';
 import { formatPrice } from '../utils/format';
@@ -213,8 +215,14 @@ export const PosScreen: React.FC<PosScreenProps> = ({
     setPaymentMode('CASH');
   };
 
-  const handlePlaceOrder = () => {
+  const handlePlaceOrder = async () => {
     if (!canPlaceOrder || isProcessing) return;
+    // Phase 4e: selling after today was closed needs Admin approval and is marked.
+    const sale = await allowSaleNow();
+    if (!sale.ok) return;
+    const markIfAfterClose = (billNumber?: string) => {
+      if (sale.afterClose && billNumber) markAfterCloseSale(sale.dateKey, billNumber);
+    };
     if (paymentMode === 'CUSTOMER_KHATA') {
       const cName = (custKhataName.trim() || customerName.trim());
       if (!cName) {
@@ -222,7 +230,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         return;
       }
       // Phase 4a: a khata sale is a bill (revenue + recipe cost) linked to the udhaar entry.
-      recordCustomerKhataSale({
+      const r = recordCustomerKhataSale({
         customerName: cName,
         phone: custKhataPhone,
         totals: { subtotal, taxRate, taxAmount, discountAmount, total },
@@ -230,6 +238,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         staffName: currentStaff.name,
         createOrder: createOrderTransaction
       });
+      markIfAfterClose(r.billNumber);
       handleClearCart();
       setCustKhataName('');
       setCustKhataPhone('');
@@ -241,7 +250,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
     if (paymentMode === 'STAFF_KHATA') {
       const targetStaff = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
       if (!targetStaff) return;
-      recordStaffFoodSale({
+      const r = recordStaffFoodSale({
         staffId: targetStaff.id,
         staffMemberName: targetStaff.name,
         totals: { subtotal, taxRate, taxAmount, discountAmount, total },
@@ -249,6 +258,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         staffName: currentStaff.name,
         createOrder: createOrderTransaction
       });
+      markIfAfterClose(r.billNumber);
       handleClearCart();
       setIsCheckoutOpen(false);
       setKhataToast(`₹${formatPrice(total)} food added to ${targetStaff.name}'s Khata!`);
@@ -270,6 +280,7 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         cartLines,
         customerName
       );
+      markIfAfterClose(receipt.billNumber);
       handleClearCart();
       setIsCheckoutOpen(false);
       onOrderPlaced(receipt);

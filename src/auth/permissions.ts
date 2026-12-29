@@ -21,18 +21,22 @@ export type Permission =
   | 'expenses.add'       // Add an expense (Phase 4c)
   | 'expenses.manage'    // Edit / delete expenses, see the full expense book
   | 'suppliers.add'      // Add suppliers and supplier payments (Phase 4d)
-  | 'suppliers.manage';  // Edit / delete suppliers and supplier payments
+  | 'suppliers.manage'   // Edit / delete suppliers and supplier payments
+  | 'day.close'          // Close a day (cash count) (Phase 4e)
+  | 'day.reopen'         // Reopen a closed day
+  | 'closed.day.edit';   // Change anything dated on a closed day / sell after closing
 
 const ALL: Permission[] = [
   'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
   'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
-  'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage', 'suppliers.add', 'suppliers.manage'
+  'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage', 'suppliers.add', 'suppliers.manage',
+  'day.close', 'day.reopen', 'closed.day.edit'
 ];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   ADMIN: ALL,
   // Billing, sales list, khata entries, purchases (+ own attendance).
-  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add', 'suppliers.add'],
+  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add', 'suppliers.add', 'day.close'],
   // Own attendance and own khata only.
   FOOD_MAKER: ['attendance.own'],
   KITCHEN_HELPER: ['attendance.own'],
@@ -59,12 +63,15 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'expenses.add': 'adding an expense',
   'expenses.manage': 'changing expenses',
   'suppliers.add': 'adding a supplier or payment',
-  'suppliers.manage': 'changing suppliers or payments'
+  'suppliers.manage': 'changing suppliers or payments',
+  'day.close': 'closing the day',
+  'day.reopen': 'reopening a closed day',
+  'closed.day.edit': 'a change on a closed day'
 };
 
 /** Actions that always ask for a PIN (approved list), on top of the permission check. */
 export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
-  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage', 'suppliers.manage'
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage', 'suppliers.manage', 'day.reopen', 'closed.day.edit'
 ]);
 
 export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {

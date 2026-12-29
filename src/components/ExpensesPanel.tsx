@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil, X } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { authController } from '../auth/authController';
+import { allowChangeOn } from '../closing/guards';
 import { toDateKey } from '../finance/profit';
 import {
   addExpense, deleteExpense, loadExpenses, updateExpense, CATEGORY_LABEL, EXPENSE_CATEGORIES,
@@ -28,6 +29,9 @@ function ExpenseForm({ initial, canMonthly, onClose }: { initial: Expense | null
     const input: ExpenseInput = { kind, dateKey, month, amount: parseFloat(amount), category, note, method };
     const perm = initial ? 'expenses.manage' : 'expenses.add';
     if (!(await authController.requirePermission(perm, initial ? 'changing an expense' : 'adding an expense'))) return;
+    // Phase 4e: closed days (both the old and the new date when editing).
+    if (kind === 'dated' && !(await allowChangeOn(dateKey, 'an expense'))) return;
+    if (initial?.kind === 'dated' && initial.dateKey !== dateKey && !(await allowChangeOn(initial.dateKey, 'an expense'))) return;
     const r = initial ? updateExpense(initial.id, input) : addExpense(input);
     if (!r.ok) {
       setError(r.error);
@@ -125,6 +129,7 @@ export const ExpensesPanel: React.FC<{ onChanged: () => void }> = ({ onChanged }
 
   const remove = async (e: Expense) => {
     if (!(await authController.requirePermission('expenses.manage', 'deleting an expense'))) return;
+    if (e.kind === 'dated' && !(await allowChangeOn(e.dateKey, 'deleting an expense'))) return;
     if (!window.confirm(`Delete ${CATEGORY_LABEL[e.category]} ₹${formatPrice(e.amount)}?`)) return;
     deleteExpense(e.id);
     refresh();

@@ -3,8 +3,11 @@ import { recordManualKhataEntry } from '../khata/khataRevenue';
 import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { ExpensesPanel } from './ExpensesPanel';
+import { CloseDayCard } from './CloseDayCard';
 import { SuppliersPanel, SupplierPicker } from './SuppliersPanel';
 import { loadSuppliers, setPurchasePayment } from '../suppliers/suppliers';
+import { allowChangeOn, canChangeNowOn } from '../closing/guards';
+import { isDayClosed } from '../closing/dailyClosing';
 import { authController } from '../auth/authController';
 import {
   loadPurchaseCatalog,
@@ -682,6 +685,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                                     type="button"
                                     onClick={async () => {
                                       if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
+                                      if (!(await allowChangeOn(tx.dateStr, 'deleting a khata entry'))) return;
                                       deleteCustomerKhataTx(tx.id);
                                       setCustTxs(loadCustomerKhata());
                                     }}
@@ -697,6 +701,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                               type="button"
                               onClick={async () => {
                                 if (!(await authController.requirePermission('khata.delete', 'clearing a khata account'))) return;
+                                const closedDay = cust.txs.map((t) => t.dateStr).find((d) => isDayClosed(d));
+                                if (closedDay && !(await allowChangeOn(closedDay, 'clearing khata entries'))) return;
                                 if (window.confirm(`Clear all Khata history for ${cust.displayName}?`)) {
                                   clearCustomerAccount(cust.displayName);
                                   setCustTxs(loadCustomerKhata());
@@ -820,6 +826,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                             const cleanName = modalCustName.trim();
                             if (!cleanName || isNaN(amt) || amt <= 0) return;
                             if (!(await authController.requirePermission('khata.customer', 'customer khata'))) return;
+                            if (!(await allowChangeOn(modalDate, 'a khata entry'))) return;
                             const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
                             // Phase 4a: udhaar = sale bill (once converted); payment = balance only.
                             try {
@@ -858,6 +865,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           const supplierNames = new Map(loadSuppliers().map((sup) => [sup.id, sup.name]));
 
           const updateEntry = (item: PurchaseCatalogItem, nextQty: number, nextRate?: number) => {
+            if (!canChangeNowOn(purchaseDate, 'changing purchases')) return; // Phase 4e
             const cleanQty = Math.max(0, Number.isFinite(nextQty) ? nextQty : 0);
             const currentRate = nextRate !== undefined
               ? (Number.isFinite(nextRate) ? Math.max(0, nextRate) : 0)
@@ -1290,6 +1298,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (!canChangeNowOn(purchaseDate, 'changing purchases')) return;
                                   if (paidBy === 'CASH') setPurchasePayment(purchaseDate, item.id, 'UPI');
                                   else if (paidBy === 'UPI') {
                                     setSupplierPickerFor({ itemId: item.id, itemName: item.name, initialId: entry?.supplierId ?? item.supplierId });
@@ -1377,7 +1386,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           itemName={supplierPickerFor.itemName}
           initialId={supplierPickerFor.initialId}
           onClose={(sid) => {
-            if (sid) {
+            if (sid && canChangeNowOn(purchaseDate, 'changing purchases')) {
               setPurchasePayment(purchaseDate, supplierPickerFor.itemId, 'CREDIT', sid);
               setPurchaseLedger(loadPurchaseLedger());
               setPurchaseCatalog(loadPurchaseCatalog());
@@ -1394,6 +1403,9 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       )}
 
       {salesMainTab === 'BILLS' && (<>
+      {/* Phase 4e: daily closing (cash count) */}
+      <CloseDayCard onChanged={() => setExpenseTick((t) => t + 1)} />
+
 
         <div className="flex flex-wrap items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8]">
           {(
