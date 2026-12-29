@@ -145,7 +145,6 @@ test('fonts are bundled: no internet font links, and every @font-face file exist
 // `bg-surfce` would silently render with no colour).
 const KIT_FILES = [
   ...readdirSync(join(root, 'src/ui')).filter((f) => /\.tsx?$/.test(f) && f !== 'tokens.ts').map((f) => `src/ui/${f}`),
-  'src/components/DesignPreview.tsx',
   // Phase 6 redesigned screens follow the same rules.
   'src/components/Navigation.tsx',
   'src/components/HomeScreen.tsx',
@@ -159,6 +158,9 @@ const KIT_FILES = [
   'src/components/StockPanel.tsx',
   'src/components/SuppliersPanel.tsx',
   'src/components/StaffScreen.tsx',
+  'src/components/SettingsScreen.tsx',
+  'src/components/KhataConversionCard.tsx',
+  'src/components/AuditLogSheet.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
