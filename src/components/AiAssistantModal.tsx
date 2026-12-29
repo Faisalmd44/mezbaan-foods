@@ -12,6 +12,7 @@ import { loadMenuNameSources, loadOverheadByMonth, loadSalaryPayments } from '..
 import { computeBillTotals, BillTotals } from '../finance/billTotals';
 import { sumRupees } from '../finance/money';
 import { authController } from '../auth/authController';
+import { loadRefunds } from '../refunds/refunds';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -112,7 +113,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       staffKhata: loadStaffKhata(),
       salaryPayments: loadSalaryPayments(),
       overheadByMonth: loadOverheadByMonth(),
-      purchaseLedger: loadPurchaseLedger()
+      purchaseLedger: loadPurchaseLedger(),
+      refunds: loadRefunds()
     });
 
     const itemStats: Record<

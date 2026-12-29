@@ -1,5 +1,6 @@
 import { deleteBillRecord } from '../data/storage';
 import { recordManualKhataEntry } from '../khata/khataRevenue';
+import { loadRefunds } from '../refunds/refunds';
 import { authController } from '../auth/authController';
 import { loadOverheadByMonth, saveOverheadByMonth } from '../data/overhead';
 import {
@@ -288,7 +289,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       staffKhata: loadStaffKhata(),
       salaryPayments: loadSalaryPayments(),
       overheadByMonth,
-      purchaseLedger
+      purchaseLedger,
+      refunds: loadRefunds()
     });
   }, [displayedBills, dateFilter, selectedDayKey, overheadByMonth, purchaseLedger]);
 

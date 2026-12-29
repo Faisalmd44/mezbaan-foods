@@ -14,6 +14,13 @@ import type { BillWithItems } from '../types';
 import { calculateRecipeCost, type ItemRecipe, type RecipeMap } from '../utils/recipeCosting';
 import type { StaffKhataEntry } from '../utils/staffKhata';
 import type { DailyPurchaseLedger } from '../utils/dailyPurchase';
+
+/** Minimal refund shape needed here (full type in src/refunds/refunds.ts). */
+export interface RefundRef {
+  dateKey: string;
+  amount: number;
+  tax?: number;
+}
 import { fromPaise, percentOf, toPaise } from './money';
 
 export const PARTNER_SHARE_PCT = 5;
@@ -257,12 +264,16 @@ export interface ProfitInput {
   partnerSharePct?: number;
   /** true only if the business is GST-registered and pays GST to the government. Default false. */
   gstRegistered?: boolean;
+  /** Phase 4b: refunds; those dated in the period reduce revenue. */
+  refunds?: RefundRef[];
 }
 
 export interface ProfitResult {
   sales: SalesSummary;
-  /** Revenue used for profit (GST excluded only when gstRegistered). */
+  /** Revenue used for profit: sales − refunds in the period (GST excluded only when gstRegistered). */
   revenue: number;
+  /** Refunds made in the period. */
+  refunds: number;
   recipeMakingCost: number;
   rawMaterialItems: RawMaterialLine[];
   staffKhataCost: number;
@@ -284,7 +295,16 @@ export function computeProfit(input: ProfitInput): ProfitResult {
   const overhead = overheadForPeriod(input.overheadByMonth, input.period);
 
   const expensesPaise = toPaise(recipe.total) + toPaise(staff.total) + toPaise(overhead);
-  const revenue = input.gstRegistered ? sales.netSalesExTax : sales.grossCollected;
+  let refundP = 0;
+  let refundTaxP = 0;
+  for (const r of input.refunds ?? []) {
+    if (!r || !input.period.includes(r.dateKey)) continue;
+    refundP += toPaise(r.amount);
+    refundTaxP += toPaise(r.tax ?? 0);
+  }
+  const revenue = fromPaise(
+    input.gstRegistered ? toPaise(sales.netSalesExTax) - (refundP - refundTaxP) : toPaise(sales.grossCollected) - refundP
+  );
   const netPaise = toPaise(revenue) - expensesPaise;
   const netProfit = fromPaise(netPaise);
   const pct = input.partnerSharePct ?? PARTNER_SHARE_PCT;
@@ -294,6 +314,7 @@ export function computeProfit(input: ProfitInput): ProfitResult {
   return {
     sales,
     revenue,
+    refunds: fromPaise(refundP),
     recipeMakingCost: recipe.total,
     rawMaterialItems: recipe.items,
     staffKhataCost: staff.khataCost,
