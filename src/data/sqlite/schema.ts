@@ -16,7 +16,9 @@ import type { SqlBatch, SqlValue } from './driver';
 // v6 (Phase 4d): suppliers + supplier_payments tables; purchase_entries and
 //     purchase_catalog get paid_by / supplier_id columns (added, nullable)
 // v7 (Phase 4e): day_closings table (new table only)
-export const SCHEMA_VERSION = 7;
+// v8 (Phase 5): stock_moves table; purchase_catalog gets base_unit / pack_size / reorder_level
+//     and recipe_raw_units gets stock_item_id / stock_qty (added, nullable)
+export const SCHEMA_VERSION = 8;
 export const DEFAULT_BUSINESS_ID = 'mezbaan';
 
 type ColType = 'TEXT' | 'INTEGER' | 'REAL';
@@ -157,7 +159,10 @@ export const DOC_SPECS: DocSpec[] = [
       { name: 'name', type: 'TEXT', get: (r) => text(r.name) },
       { name: 'unit_hint', type: 'TEXT', get: (r) => text(r.unitHint) },
       { name: 'default_rate_paise', type: 'INTEGER', get: (r) => paise(r.defaultRate) },
-      { name: 'supplier_id', type: 'TEXT', get: (r) => text(r.supplierId) }
+      { name: 'supplier_id', type: 'TEXT', get: (r) => text(r.supplierId) },
+      { name: 'base_unit', type: 'TEXT', get: (r) => text(r.baseUnit) },
+      { name: 'pack_size', type: 'REAL', get: (r) => real(r.packSize) },
+      { name: 'reorder_level', type: 'REAL', get: (r) => real(r.reorderLevel) }
     ]
   },
   {
@@ -178,7 +183,9 @@ export const DOC_SPECS: DocSpec[] = [
     columns: [
       { name: 'name', type: 'TEXT', get: (r) => text(r.name) },
       { name: 'unit', type: 'TEXT', get: (r) => text(r.unit) },
-      { name: 'unit_rate_paise', type: 'INTEGER', get: (r) => paise(r.unitRate) }
+      { name: 'unit_rate_paise', type: 'INTEGER', get: (r) => paise(r.unitRate) },
+      { name: 'stock_item_id', type: 'TEXT', get: (r) => text(r.stockItemId) },
+      { name: 'stock_qty', type: 'REAL', get: (r) => real(r.stockQty) }
     ]
   },
   {
@@ -235,6 +242,17 @@ export const DOC_SPECS: DocSpec[] = [
       { name: 'counted_paise', type: 'INTEGER', get: (r) => paise(r.countedCash) },
       { name: 'difference_paise', type: 'INTEGER', get: (r) => paise(r.difference) },
       { name: 'closed_by', type: 'TEXT', get: (r) => text(r.closedBy) }
+    ]
+  },
+  {
+    key: KEYS.STOCK_MOVES, table: 'stock_moves', shape: 'array', order: 'fromStart',
+    columns: [
+      { name: 'item_id', type: 'TEXT', get: (r) => text(r.itemId) },
+      { name: 'type', type: 'TEXT', get: (r) => text(r.type) },
+      { name: 'qty', type: 'REAL', get: (r) => real(r.qty) },
+      { name: 'date_key', type: 'TEXT', get: (r) => text(r.dateKey) },
+      { name: 'ts', type: 'INTEGER', get: (r) => int(r.ts) },
+      { name: 'by_name', type: 'TEXT', get: (r) => text(r.byName) }
     ]
   },
   {

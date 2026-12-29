@@ -9,6 +9,10 @@ export interface PurchaseCatalogItem {
   defaultRate: number; // 0 means blank / variable
   /** Phase 4d: usual supplier (last one chosen for this item). */
   supplierId?: string;
+  /** Phase 5: stock unit, base units per purchase unit, reorder level (base units). */
+  baseUnit?: 'kg' | 'g' | 'pc' | 'l' | 'ml';
+  packSize?: number;
+  reorderLevel?: number;
 }
 
 /** Phase 4d: how a purchase row was paid. Missing = CASH. */

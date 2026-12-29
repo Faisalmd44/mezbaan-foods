@@ -4,6 +4,7 @@ import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { ExpensesPanel } from './ExpensesPanel';
 import { CloseDayCard } from './CloseDayCard';
+import { StockPanel, LinkIngredientModal, lowStockCount } from './StockPanel';
 import { SuppliersPanel, SupplierPicker } from './SuppliersPanel';
 import { loadSuppliers, setPurchasePayment } from '../suppliers/suppliers';
 import { allowChangeOn, canChangeNowOn } from '../closing/guards';
@@ -96,7 +97,11 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [purchaseLedger, setPurchaseLedger] = useState<DailyPurchaseLedger>(() => loadPurchaseLedger());
   const [purchaseSearch, setPurchaseSearch] = useState<string>('');
   const [onlyPurchasedFilter, setOnlyPurchasedFilter] = useState<boolean>(false);
-  const [purchaseSubTab, setPurchaseSubTab] = useState<'DAILY' | 'RECIPE_RATES' | 'SUPPLIERS'>('DAILY');
+  const [purchaseSubTab, setPurchaseSubTab] = useState<'DAILY' | 'RECIPE_RATES' | 'SUPPLIERS' | 'STOCK'>('DAILY');
+  // Phase 5: stock
+  const [linkFor, setLinkFor] = useState<RecipeRawUnitItem | null>(null);
+  const [stockTick, setStockTick] = useState(0);
+  const lowStock = useMemo(() => (salesMainTab === 'DAILY_PURCHASE' ? lowStockCount() : 0), [salesMainTab, stockTick, purchaseLedger]);
   // Phase 4d: credit purchase → choose supplier
   const [supplierPickerFor, setSupplierPickerFor] = useState<{ itemId: string; itemName: string; initialId?: string } | null>(null);
   const [recipeRawUnits, setRecipeRawUnits] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
@@ -993,7 +998,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               </div>
 
               {/* Purchase Sub-Folder Switcher: Daily Purchase vs Recipe Single Unit Rates */}
-              <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E2E4E8] shadow-2xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E2E4E8] shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setPurchaseSubTab('DAILY')}
@@ -1030,9 +1035,25 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                 >
                   Suppliers
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPurchaseSubTab('STOCK')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                    purchaseSubTab === 'STOCK'
+                      ? 'bg-[#FF6B35] text-white shadow-xs'
+                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
+                  }`}
+                >
+                  <span>Stock</span>
+                  {lowStock > 0 && (
+                    <span className="text-[10px] px-1.5 rounded-full bg-red-600 text-white">{lowStock}</span>
+                  )}
+                </button>
               </div>
 
-              {purchaseSubTab === 'SUPPLIERS' ? (
+              {purchaseSubTab === 'STOCK' ? (
+                <StockPanel onChanged={() => setStockTick((t) => t + 1)} />
+              ) : purchaseSubTab === 'SUPPLIERS' ? (
                 <SuppliersPanel />
               ) : purchaseSubTab === 'RECIPE_RATES' ? (
                 <div className="space-y-3">
@@ -1132,6 +1153,16 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                             <div className="col-span-6 pr-1">
                               <div className="font-bold text-[#1E1E24] leading-snug">{ru.name}</div>
                               <div className="text-[10px] text-[#6B6B75]">{ru.unit}</div>
+                              {/* Phase 5: which purchase item this ingredient is taken from */}
+                              <button
+                                type="button"
+                                onClick={() => setLinkFor(ru)}
+                                className={`mt-0.5 text-[10px] font-bold ${ru.stockItemId ? 'text-emerald-700' : 'text-[#FF6B35]'}`}
+                              >
+                                {ru.stockItemId
+                                  ? `Stock: ${purchaseCatalog.find((c) => c.id === ru.stockItemId)?.name ?? '?'} × ${ru.stockQty}`
+                                  : 'Link to stock'}
+                              </button>
                             </div>
 
                             <div className="col-span-4">
@@ -1380,6 +1411,19 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
         })()}
 
 
+
+      {linkFor && (
+        <LinkIngredientModal
+          ru={linkFor}
+          onClose={(changed) => {
+            setLinkFor(null);
+            if (changed) {
+              setRecipeRawUnits(loadRecipeRawUnits());
+              setStockTick((t) => t + 1);
+            }
+          }}
+        />
+      )}
 
       {supplierPickerFor && (
         <SupplierPicker
