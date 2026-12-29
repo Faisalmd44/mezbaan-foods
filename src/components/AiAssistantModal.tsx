@@ -14,6 +14,8 @@ import { sumRupees } from '../finance/money';
 import { authController } from '../auth/authController';
 import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
+import { allowSaleNow } from '../closing/guards';
+import { markAfterCloseSale } from '../closing/dailyClosing';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -235,11 +237,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   }, [bills, menuItems, staffList]);
 
-  const handleConfirmDraft = () => {
+  const handleConfirmDraft = async () => {
     if (!pendingDraft || savingRef.current) return;
     savingRef.current = true; // blocks a double tap from saving twice
     const draft = pendingDraft;
     try {
+      // Phase 4e: a sale after today was closed needs Admin approval and is marked.
+      const sale = await allowSaleNow();
+      if (!sale.ok) return;
       const { totals } = draft;
       const hasName = draft.customerName && draft.customerName !== 'Walk-in';
 
@@ -253,7 +258,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           setPendingDraft(null);
           return;
         }
-        recordCustomerKhataSale({
+        const r = recordCustomerKhataSale({
           customerName: draft.customerName,
           totals: { subtotal: totals.subtotal, taxRate: totals.taxRate, taxAmount: totals.taxAmount, discountAmount: totals.discountAmount, total: totals.total },
           cartLines: draft.lines.map((l) => ({
@@ -262,6 +267,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           staffName: currentStaffName || staffList[0]?.name || 'Admin',
           createOrder: createOrderTransaction
         });
+        if (sale.afterClose && r.billNumber) markAfterCloseSale(sale.dateKey, r.billNumber);
       } else {
         const cartLines: CartLine[] = draft.lines.map((l) => ({
           itemId: l.menuItem.id,
@@ -272,7 +278,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           lineTotal: l.lineTotal
         }));
         // Same path as POS checkout: saves the bill, deducts stock, syncs to Google Sheet.
-        createOrderTransaction(
+        const receipt = createOrderTransaction(
           totals.subtotal,
           totals.taxRate,
           totals.taxAmount,
@@ -285,6 +291,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           cartLines,
           hasName ? draft.customerName : undefined
         );
+        if (sale.afterClose) markAfterCloseSale(sale.dateKey, receipt.billNumber);
       }
 
       setMessages((prev) => [

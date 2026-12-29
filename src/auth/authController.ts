@@ -5,7 +5,7 @@ import type { Staff } from '../types';
 import { appendAudit } from '../audit/audit';
 import { can, PERMISSION_LABELS, PIN_REQUIRED, type Permission } from './permissions';
 import { checkNewPin, checkStaffPin, hasPin, needsAdminSetup, setStaffPin, type PinCheck, type PinRuleError } from './credentials';
-import { getSessionActor, markPinEntered, setSessionActor, withinPinGrace } from './session';
+import { getSessionActor, markPinEntered, PIN_GRACE_MS, setSessionActor, withinPinGrace } from './session';
 
 export type LockStep =
   | { kind: 'pick' }                                   // choose who you are + PIN
@@ -65,6 +65,8 @@ export class AuthController {
   private state: AuthState = { ready: false, actor: null, staff: [], lock: null, prompt: null };
   private listeners = new Set<Listener>();
   private promptResolve: ((ok: boolean) => void) | null = null;
+  /** Approvals given by an Admin for someone else: permission → valid until (2 minutes). */
+  private approvedUntil = new Map<Permission, number>();
   private switchResolve: ((ok: boolean) => void) | null = null;
   now: () => number = () => Date.now();
 
@@ -230,6 +232,7 @@ export class AuthController {
     const mode = this.state.lock?.mode;
     this.set({ actor: staff, lock: null });
     setSessionActor(staff);
+    this.approvedUntil.clear(); // approvals belong to the previous person
     appendAudit(mode === 'switch' && prev && prev.id !== staff.id ? 'auth.switch' : 'auth.login', {
       actor: staff,
       target: staff.name,
@@ -254,10 +257,18 @@ export class AuthController {
    * - Allowed, PIN needed → asks for your PIN (not again within 2 minutes).
    * - Not allowed → asks for the PIN of someone who is (an Admin).
    */
+  /** True if this action may go ahead right now without asking (allowed + recent PIN, or recent approval). */
+  isApprovedNow(perm: Permission): boolean {
+    const actor = getSessionActor();
+    if (can(actor, perm) && (!PIN_REQUIRED.has(perm) || withinPinGrace(actor!.id, this.now()))) return true;
+    return (this.approvedUntil.get(perm) ?? 0) > this.now();
+  }
+
   requirePermission(perm: Permission, reason?: string): Promise<boolean> {
     const actor = getSessionActor();
     const allowed = can(actor, perm);
     if (allowed && (!PIN_REQUIRED.has(perm) || withinPinGrace(actor!.id, this.now()))) return Promise.resolve(true);
+    if (!allowed && (this.approvedUntil.get(perm) ?? 0) > this.now()) return Promise.resolve(true);
     if (this.state.prompt) return Promise.resolve(false);
     const approvers = allowed ? [actor!] : this.active().filter((s) => can(s, perm) && hasPin(s.id));
     if (approvers.length === 0) {
@@ -289,6 +300,8 @@ export class AuthController {
     const actor = getSessionActor();
     if (!actor || actor.id !== approver.id) {
       appendAudit('auth.approval', { target: approver.name, details: { permission: p.permission, approvedBy: approver.name } });
+      // Same approval covers repeated edits for 2 minutes (e.g. typing in a closed day's purchase rows).
+      this.approvedUntil.set(p.permission, this.now() + PIN_GRACE_MS);
     }
     this.set({ prompt: null });
     this.promptResolve?.(true);

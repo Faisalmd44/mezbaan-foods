@@ -15,7 +15,8 @@ import type { SqlBatch, SqlValue } from './driver';
 // v5 (Phase 4c): expenses table (new table only)
 // v6 (Phase 4d): suppliers + supplier_payments tables; purchase_entries and
 //     purchase_catalog get paid_by / supplier_id columns (added, nullable)
-export const SCHEMA_VERSION = 6;
+// v7 (Phase 4e): day_closings table (new table only)
+export const SCHEMA_VERSION = 7;
 export const DEFAULT_BUSINESS_ID = 'mezbaan';
 
 type ColType = 'TEXT' | 'INTEGER' | 'REAL';
@@ -223,6 +224,17 @@ export const DOC_SPECS: DocSpec[] = [
       { name: 'date_key', type: 'TEXT', get: (r) => text(r.dateKey) },
       { name: 'amount_paise', type: 'INTEGER', get: (r) => paise(r.amount) },
       { name: 'method', type: 'TEXT', get: (r) => text(r.method) }
+    ]
+  },
+  {
+    key: KEYS.DAY_CLOSINGS, table: 'day_closings', shape: 'array', order: 'fromEnd',
+    columns: [
+      { name: 'date_key', type: 'TEXT', get: (r) => text(r.dateKey) },
+      { name: 'status', type: 'TEXT', get: (r) => text(r.status) },
+      { name: 'expected_paise', type: 'INTEGER', get: (r) => paise(r.expectedCash) },
+      { name: 'counted_paise', type: 'INTEGER', get: (r) => paise(r.countedCash) },
+      { name: 'difference_paise', type: 'INTEGER', get: (r) => paise(r.difference) },
+      { name: 'closed_by', type: 'TEXT', get: (r) => text(r.closedBy) }
     ]
   },
   {

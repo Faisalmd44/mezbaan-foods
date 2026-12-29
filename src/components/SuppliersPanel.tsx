@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, X } from 'lucide-react';
 import { formatPrice } from '../utils/format';
 import { authController } from '../auth/authController';
+import { allowChangeOn } from '../closing/guards';
 import { toDateKey } from '../finance/profit';
 import {
   addSupplier, addSupplierPayment, creditPurchases, deleteSupplierPayment, loadSupplierPayments, loadSuppliers,
@@ -72,6 +73,8 @@ function PaymentForm({ supplierId, initial, onClose }: { supplierId: string; ini
     e.preventDefault();
     const perm = initial ? 'suppliers.manage' : 'suppliers.add';
     if (!(await authController.requirePermission(perm, initial ? 'changing a supplier payment' : 'recording a supplier payment'))) return;
+    if (!(await allowChangeOn(dateKey, 'a supplier payment'))) return; // Phase 4e
+    if (initial && initial.dateKey !== dateKey && !(await allowChangeOn(initial.dateKey, 'a supplier payment'))) return;
     const input = { supplierId, dateKey, amount: parseFloat(amount), method, note };
     const r = initial ? updateSupplierPayment(initial.id, input) : addSupplierPayment(input);
     if (!r.ok) return setError(r.error);
@@ -163,6 +166,7 @@ export const SuppliersPanel: React.FC = () => {
   };
   const removePayment = async (p: SupplierPayment) => {
     if (!(await authController.requirePermission('suppliers.manage', 'deleting a supplier payment'))) return;
+    if (!(await allowChangeOn(p.dateKey, 'deleting a supplier payment'))) return;
     if (!window.confirm(`Delete payment of ₹${formatPrice(p.amount)}?`)) return;
     deleteSupplierPayment(p.id);
     refresh();

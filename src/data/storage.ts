@@ -589,7 +589,8 @@ const BACKUP_DATA_KEYS: Record<string, { key: string; kind: 'array' | 'object' |
   refunds: { key: KEYS.REFUNDS, kind: 'array' },
   expenses: { key: KEYS.EXPENSES, kind: 'array' },
   suppliers: { key: KEYS.SUPPLIERS, kind: 'array' },
-  supplierPayments: { key: KEYS.SUPPLIER_PAYMENTS, kind: 'array' }
+  supplierPayments: { key: KEYS.SUPPLIER_PAYMENTS, kind: 'array' },
+  dayClosings: { key: KEYS.DAY_CLOSINGS, kind: 'array' }
 };
 
 export const BACKUP_FORMAT_VERSION = 2;
