@@ -9,9 +9,10 @@ may now be redesigned, under these rules.
 - One screen per PR. Done (6a–6g): design system, Billing + Home Dashboard,
   Sales (refunds, expenses, closing), Khata, Purchase & Stock, Staff,
   Settings & Audit Log.
-- Still in the older look (redesign only when the owner asks): Menu
-  management, the receipt popup and printer manager, the AI assistant, and
-  the PIN lock screen.
+- 6h polished the last four (Menu, receipt & printer windows, AI assistant,
+  PIN screens). Every screen now uses the kit. Only `ReceiptView` (the
+  printed receipt) and `FoodItemImage` (food photos) keep their own fixed
+  styling, as listed below.
 - A redesign changes how a screen looks, never what it does. Every existing
   feature, button, permission check and data flow must still work.
 - No new npm dependencies. Use what is already in `package.json`.

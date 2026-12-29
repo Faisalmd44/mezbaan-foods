@@ -497,7 +497,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           Mezbaan AI assistant
         </span>
       }
-      description="Profit, margins and sales from your own data. Can also make a bill: “2 zinger burger cash”."
+      description="Profit, margins and sales from your own data. Can also make a bill: “Rahul ka bill banao 2 zinger burger”."
       className="sm:max-h-[85dvh]"
       footer={
         <div className="w-full space-y-3">
