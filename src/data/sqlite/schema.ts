@@ -12,7 +12,8 @@ import type { SqlBatch, SqlValue } from './driver';
 // v2 (Phase 2d): docs.ls_copy = 'current' | 'stale' (is the localStorage copy up to date?)
 // v3 (Phase 3): audit_log table (new table only; nothing existing changes)
 // v4 (Phase 4b): refunds table (new table only)
-export const SCHEMA_VERSION = 4;
+// v5 (Phase 4c): expenses table (new table only)
+export const SCHEMA_VERSION = 5;
 export const DEFAULT_BUSINESS_ID = 'mezbaan';
 
 type ColType = 'TEXT' | 'INTEGER' | 'REAL';
@@ -191,6 +192,17 @@ export const DOC_SPECS: DocSpec[] = [
     ]
   },
   {
+    key: KEYS.EXPENSES, table: 'expenses', shape: 'array', order: 'fromEnd',
+    columns: [
+      { name: 'kind', type: 'TEXT', get: (r) => text(r.kind) },
+      { name: 'date_key', type: 'TEXT', get: (r) => text(r.dateKey) },
+      { name: 'month', type: 'TEXT', get: (r) => text(r.month) },
+      { name: 'amount_paise', type: 'INTEGER', get: (r) => paise(r.amount) },
+      { name: 'category', type: 'TEXT', get: (r) => text(r.category) },
+      { name: 'method', type: 'TEXT', get: (r) => text(r.method) }
+    ]
+  },
+  {
     key: KEYS.AUDIT_LOG, table: 'audit_log', shape: 'array', order: 'fromStart',
     identity: (r) => r.seq,
     columns: [
@@ -247,7 +259,8 @@ export function schemaBatches(): SqlBatch[] {
     'CREATE INDEX IF NOT EXISTS idx_staff_khata_staff ON staff_khata (business_id, staff_id, date_key)',
     'CREATE INDEX IF NOT EXISTS idx_purchase_entries_item ON purchase_entries (business_id, item_id)',
     'CREATE INDEX IF NOT EXISTS idx_audit_log_ts ON audit_log (business_id, ts)',
-    'CREATE INDEX IF NOT EXISTS idx_refunds_bill ON refunds (business_id, bill_number)'
+    'CREATE INDEX IF NOT EXISTS idx_refunds_bill ON refunds (business_id, bill_number)',
+    'CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses (business_id, date_key)'
   ];
   return [
     ...ddl.map((sql) => ({ sql })),
