@@ -45,6 +45,9 @@ export const KEYS = {
   // Phase 4b: refunds (separate entries linked to the original bill).
   REFUNDS: 'mezbaan_refunds',
 
+  // Phase 4c: expense book (replaces the single monthly overhead number).
+  EXPENSES: 'mezbaan_expenses',
+
   // Older menu copies some devices still have; read-only, used to match
   // recipes for bills of renamed items.
   MENU_ITEMS_OLD_COPIES: ['mezbaan_menu_items', 'mezbaan_menu_items_v1'] as const,

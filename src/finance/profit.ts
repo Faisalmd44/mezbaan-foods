@@ -15,6 +15,15 @@ import { calculateRecipeCost, type ItemRecipe, type RecipeMap } from '../utils/r
 import type { StaffKhataEntry } from '../utils/staffKhata';
 import type { DailyPurchaseLedger } from '../utils/dailyPurchase';
 
+/** Minimal expense shape needed here (full type in src/expenses/expenses.ts). */
+export interface ExpenseRef {
+  kind: 'dated' | 'monthly';
+  dateKey: string;
+  month?: string;
+  amount: number;
+  category?: string;
+}
+
 /** Minimal refund shape needed here (full type in src/refunds/refunds.ts). */
 export interface RefundRef {
   dateKey: string;
@@ -266,6 +275,12 @@ export interface ProfitInput {
   gstRegistered?: boolean;
   /** Phase 4b: refunds; those dated in the period reduce revenue. */
   refunds?: RefundRef[];
+  /**
+   * Phase 4c: expense book. When given, it replaces overheadByMonth:
+   * day expenses count in any period containing their date; monthly fixed
+   * ones count in Month (that month) and All Time, like the old overhead.
+   */
+  expenses?: ExpenseRef[];
 }
 
 export interface ProfitResult {
@@ -279,7 +294,10 @@ export interface ProfitResult {
   staffKhataCost: number;
   staffSalaryCost: number;
   staffExpense: number;
+  /** Monthly fixed expenses (old "Fixed Expense") in the period. */
   overhead: number;
+  /** Day expenses (expense book) in the period. */
+  dayExpenses: number;
   totalExpenses: number;
   netProfit: number;
   partnerShare5: number;
@@ -292,9 +310,25 @@ export function computeProfit(input: ProfitInput): ProfitResult {
   const sales = summarizeSales(input.bills);
   const recipe = computeRecipeCost(input.bills, input.recipes, input.menuSources);
   const staff = computeStaffCost(input.staffKhata, input.salaryPayments, input.period);
-  const overhead = overheadForPeriod(input.overheadByMonth, input.period);
+  let overhead: number;
+  let dayExpensesP = 0;
+  if (input.expenses) {
+    let monthlyP = 0;
+    for (const e of input.expenses) {
+      if (!e) continue;
+      if (e.kind === 'monthly') {
+        const m = e.month ?? String(e.dateKey).slice(0, 7);
+        if (input.period.kind === 'all' || (input.period.kind === 'month' && input.period.monthPrefix === m)) monthlyP += Math.max(0, toPaise(e.amount));
+      } else if (input.period.includes(e.dateKey)) {
+        dayExpensesP += Math.max(0, toPaise(e.amount));
+      }
+    }
+    overhead = fromPaise(monthlyP);
+  } else {
+    overhead = overheadForPeriod(input.overheadByMonth, input.period);
+  }
 
-  const expensesPaise = toPaise(recipe.total) + toPaise(staff.total) + toPaise(overhead);
+  const expensesPaise = toPaise(recipe.total) + toPaise(staff.total) + toPaise(overhead) + dayExpensesP;
   let refundP = 0;
   let refundTaxP = 0;
   for (const r of input.refunds ?? []) {
@@ -321,6 +355,7 @@ export function computeProfit(input: ProfitInput): ProfitResult {
     staffSalaryCost: staff.salaryCost,
     staffExpense: staff.total,
     overhead,
+    dayExpenses: fromPaise(dayExpensesP),
     totalExpenses: fromPaise(expensesPaise),
     netProfit,
     partnerShare5,

@@ -17,18 +17,20 @@ export type Permission =
   | 'attendance.own'     // Mark own attendance
   | 'settings'           // Settings screen and every setting change
   | 'data.restore'       // Restore from file / Google Sheet
-  | 'refund';            // Refund a bill (Phase 4b)
+  | 'refund'             // Refund a bill (Phase 4b)
+  | 'expenses.add'       // Add an expense (Phase 4c)
+  | 'expenses.manage';   // Edit / delete expenses, see the full expense book
 
 const ALL: Permission[] = [
   'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
   'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
-  'settings', 'data.restore', 'refund'
+  'settings', 'data.restore', 'refund', 'expenses.add', 'expenses.manage'
 ];
 
 export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   ADMIN: ALL,
   // Billing, sales list, khata entries, purchases (+ own attendance).
-  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own'],
+  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own', 'expenses.add'],
   // Own attendance and own khata only.
   FOOD_MAKER: ['attendance.own'],
   KITCHEN_HELPER: ['attendance.own'],
@@ -51,12 +53,14 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'attendance.own': 'marking own attendance',
   settings: 'changing settings',
   'data.restore': 'restoring data',
-  refund: 'a refund'
+  refund: 'a refund',
+  'expenses.add': 'adding an expense',
+  'expenses.manage': 'changing expenses'
 };
 
 /** Actions that always ask for a PIN (approved list), on top of the permission check. */
 export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
-  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund'
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore', 'refund', 'expenses.manage'
 ]);
 
 export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {

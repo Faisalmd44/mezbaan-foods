@@ -1,8 +1,9 @@
 import { deleteBillRecord } from '../data/storage';
 import { recordManualKhataEntry } from '../khata/khataRevenue';
 import { loadRefunds } from '../refunds/refunds';
+import { loadExpenses } from '../expenses/expenses';
+import { ExpensesPanel } from './ExpensesPanel';
 import { authController } from '../auth/authController';
-import { loadOverheadByMonth, saveOverheadByMonth } from '../data/overhead';
 import {
   loadPurchaseCatalog,
   savePurchaseCatalog,
@@ -84,7 +85,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | PaymentMode>('ALL');
-  const [salesMainTab, setSalesMainTab] = useState<'BILLS' | 'CUSTOMER_KHATA' | 'DAILY_PURCHASE'>('BILLS');
+  const [salesMainTab, setSalesMainTab] = useState<'BILLS' | 'CUSTOMER_KHATA' | 'DAILY_PURCHASE' | 'EXPENSES'>('BILLS');
   const [purchaseDate, setPurchaseDate] = useState<string>(() => getTodayStr());
   const [purchaseCatalog, setPurchaseCatalog] = useState<PurchaseCatalogItem[]>(() => loadPurchaseCatalog());
   const [purchaseLedger, setPurchaseLedger] = useState<DailyPurchaseLedger>(() => loadPurchaseLedger());
@@ -272,11 +273,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [displayedBills]);
 
   const [showRawMaterialBreakdown, setShowRawMaterialBreakdown] = useState<boolean>(false);
-  const [selectedExpenseMonth, setSelectedExpenseMonth] = useState<string>(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const [overheadByMonth, setOverheadByMonth] = useState<Record<string, string>>(() => loadOverheadByMonth());
+  // Phase 4c: expense book replaces the single monthly "Fixed Expense" number.
+  const [expenseTick, setExpenseTick] = useState(0);
 
   const profitAndPartnerMetrics = useMemo(() => {
     // All profit math lives in src/finance/profit.ts (shared with the AI assistant).
@@ -288,11 +286,13 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       menuSources: loadMenuNameSources(),
       staffKhata: loadStaffKhata(),
       salaryPayments: loadSalaryPayments(),
-      overheadByMonth,
+      overheadByMonth: {},
       purchaseLedger,
-      refunds: loadRefunds()
+      refunds: loadRefunds(),
+      expenses: loadExpenses()
     });
-  }, [displayedBills, dateFilter, selectedDayKey, overheadByMonth, purchaseLedger]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedBills, dateFilter, selectedDayKey, purchaseLedger, expenseTick]);
 
   const selectedDayData = useMemo(() => {
     if (!selectedDayKey) return null;
@@ -427,7 +427,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
         </div>
 
         {/* Switch between Sales, Customer Khata & Daily Purchase */}
-        <div className="grid grid-cols-3 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mt-3 mb-2">
+        <div className="grid grid-cols-4 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mt-3 mb-2">
           <button
             type="button"
             onClick={() => setSalesMainTab('BILLS')}
@@ -467,6 +467,17 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             }`}
           >
             🛒 Purchase
+          </button>
+          <button
+            type="button"
+            onClick={() => setSalesMainTab('EXPENSES')}
+            className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all ${
+              salesMainTab === 'EXPENSES'
+                ? 'bg-[#1E1E24] text-white shadow-2xs'
+                : 'text-[#6B6B75] hover:text-[#1E1E24]'
+            }`}
+          >
+            💸 Expenses
           </button>
         </div>
 
@@ -1319,6 +1330,12 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
 
 
 
+      {salesMainTab === 'EXPENSES' && (
+        <div className="mb-5">
+          <ExpensesPanel onChanged={() => setExpenseTick((t) => t + 1)} />
+        </div>
+      )}
+
       {salesMainTab === 'BILLS' && (<>
 
         <div className="flex flex-wrap items-center gap-1.5 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8]">
@@ -1454,40 +1471,18 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </div>
         )}
 
-        {!selectedDayKey && dateFilter === 'month' && (
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[#6B6B75] shrink-0">Fixed Expense:</span>
-              <input
-                type="month"
-                value={selectedExpenseMonth}
-                onChange={(e) => {
-                  if (e.target.value) setSelectedExpenseMonth(e.target.value);
-                }}
-                className="px-1.5 py-0.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg text-[10px] font-bold text-[#1E1E24]"
-              />
-            </div>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={overheadByMonth[selectedExpenseMonth] ?? ''}
-              onChange={(e) => {
-                const updated = { ...overheadByMonth, [selectedExpenseMonth]: e.target.value };
-                setOverheadByMonth(updated);
-                saveOverheadByMonth(updated);
-              }}
-              placeholder="0"
-              className="w-20 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"
-            />
-          </div>
-        )}
-        {!selectedDayKey && dateFilter === 'all' && profitAndPartnerMetrics.overhead > 0 && (
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
-            <span className="text-[#6B6B75]">Total Fixed Expense (All Months):</span>
-            <span className="font-bold text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.overhead)}</span>
-          </div>
-        )}
+        {/* Phase 4c: expenses for this period; opens the expense book */}
+        <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+          <span className="text-[#6B6B75]">
+            Expenses: <strong className="text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.dayExpenses)}</strong>
+            {profitAndPartnerMetrics.overhead > 0 && (
+              <> + monthly fixed <strong className="text-[#1E1E24]">₹{formatPrice(profitAndPartnerMetrics.overhead)}</strong></>
+            )}
+          </span>
+          <button type="button" onClick={() => setSalesMainTab('EXPENSES')} className="font-bold text-[#FF6B35] shrink-0">
+            Expense book →
+          </button>
+        </div>
       </div>
 
       </>)}

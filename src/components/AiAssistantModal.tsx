@@ -8,11 +8,12 @@ import { parseBillCommand, ParsedBillDraft } from '../utils/aiBillParser';
 import { getGstEnabled, getGstRate } from '../data/storage';
 import { recordCustomerKhataSale } from '../khata/khataRevenue';
 import { computeProfit, makePeriod } from '../finance/profit';
-import { loadMenuNameSources, loadOverheadByMonth, loadSalaryPayments } from '../finance/sources';
+import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
 import { computeBillTotals, BillTotals } from '../finance/billTotals';
 import { sumRupees } from '../finance/money';
 import { authController } from '../auth/authController';
 import { loadRefunds } from '../refunds/refunds';
+import { loadExpenses } from '../expenses/expenses';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -112,9 +113,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       menuSources: [safeMenu, ...loadMenuNameSources()],
       staffKhata: loadStaffKhata(),
       salaryPayments: loadSalaryPayments(),
-      overheadByMonth: loadOverheadByMonth(),
+      overheadByMonth: {},
       purchaseLedger: loadPurchaseLedger(),
-      refunds: loadRefunds()
+      refunds: loadRefunds(),
+      expenses: loadExpenses()
     });
 
     const itemStats: Record<
@@ -200,6 +202,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       recipeCost: monthProfit.recipeMakingCost,
       staffExpense: monthProfit.staffExpense,
       overhead: monthProfit.overhead,
+      dayExpenses: monthProfit.dayExpenses,
+      refunds: monthProfit.refunds,
       netProfit: monthProfit.netProfit,
       partnerShare5: monthProfit.partnerShare5,
       ownerShare95: monthProfit.ownerShare95,
@@ -220,6 +224,8 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         recipeCost: 0,
         staffExpense: 0,
         overhead: 0,
+        dayExpenses: 0,
+        refunds: 0,
         netProfit: 0,
         partnerShare5: 0,
         ownerShare95: 0,
@@ -331,7 +337,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         `• GST Collected (included in sales): ₹${formatPrice(analytics.curTax)}`,
         `• Recipe Making Cost: ₹${formatPrice(analytics.recipeCost)}`,
         `• Staff Salary & Food/Adv: ₹${formatPrice(analytics.staffExpense)}`,
-        ...(analytics.overhead > 0 ? [`• Fixed Expense: ₹${formatPrice(analytics.overhead)}`] : []),
+        ...(analytics.refunds > 0 ? [`• Refunds: ₹${formatPrice(analytics.refunds)}`] : []),
+        ...(analytics.dayExpenses > 0 ? [`• Expenses (gas, rent, …): ₹${formatPrice(analytics.dayExpenses)}`] : []),
+        ...(analytics.overhead > 0 ? [`• Monthly Fixed Expense: ₹${formatPrice(analytics.overhead)}`] : []),
         `✅ Net Profit: ₹${formatPrice(analytics.netProfit)} (${
           analytics.curRevenue > 0 ? Math.round((analytics.netProfit / analytics.curRevenue) * 100) : 0
         }% net margin)`,
