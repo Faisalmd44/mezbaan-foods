@@ -15,7 +15,7 @@
 import type { MenuItem } from '../types';
 import { buildAliasIndex, type AliasEntry, type AliasMap } from './aliases';
 import { AMBIGUOUS_AFTER, asDigitWord, quantityOf } from './numbers';
-import { loose, tokenSimilarity, tokenize } from './text';
+import { loose, skeleton, tokenSimilarity, tokenize } from './text';
 
 export type VoicePayment = 'CASH' | 'UPI' | 'KHATA';
 
@@ -294,12 +294,13 @@ export function suggestDishes(word: string, menu: MenuItem[], custom: AliasMap =
   const t = asDigitWord(tokenize(word)[0] ?? word);
   const best = new Map<number, number>();
   for (const e of index) {
-    const s = Math.max(...e.tokens.map((a) => tokenSimilarity(t, a)));
+    // Words that start with a different sound are weaker guesses (lassi ≠ classic).
+    const s = Math.max(...e.tokens.map((a) => tokenSimilarity(t, a) * (skeleton(a)[0] === skeleton(t)[0] ? 1 : 0.8)));
     if (s > (best.get(e.itemId) ?? 0)) best.set(e.itemId, s);
   }
   const byId = new Map(menu.map((m) => [m.id, m]));
   return [...best.entries()]
-    .filter(([, s]) => s >= 0.45)
+    .filter(([, s]) => s >= 0.6)
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([id]) => byId.get(id)!)

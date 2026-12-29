@@ -210,6 +210,7 @@ test('tap-to-fix suggestions rank sound-alike dishes first', () => {
   const s = suggestDishes('mojo', MENU).map((m) => m.name);
   assert.ok(s.includes('Kurkure Momos'), s.join(', '));
   assert.equal(suggestDishes('popkorn', MENU)[0].name, 'Chicken Popcorn');
+  assert.deepEqual(suggestDishes('lassi', MENU).map((m) => m.name), [], 'no wild guesses for an unknown drink');
 });
 
 test('empty input and empty menu give no draft', () => {

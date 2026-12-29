@@ -2,10 +2,10 @@
 // assistant. The cashier checks it here, fixes anything unclear with a tap,
 // then opens it in Billing (normal checkout) or saves it directly.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Minus, Plus, ReceiptText, ShoppingBag, Wand2, X } from 'lucide-react';
+import { AlertTriangle, Check, Minus, Plus, ReceiptText, Search, ShoppingBag, Wand2, X } from 'lucide-react';
 import type { MenuItem } from '../types';
 import { formatPrice } from '../utils/format';
-import { Badge, Button, Chip, cn } from '../ui';
+import { Badge, Button, Chip, Input, cn } from '../ui';
 import { FOCUS_RING } from '../ui/styles';
 import { REASON_TEXT, addItem, draftTotals, dropUnknown, markSure, needsCheck, setPayment, setQty, swapItem, type BillDraft } from '../voice/draft';
 import { suggestDishes } from '../voice/parseBill';
@@ -29,9 +29,15 @@ export function BillDraftCard({ draft, menu, onChange, onCancel, onOpenInBilling
   const [fixing, setFixing] = useState<string | null>(null);
   const [remember, setRemember] = useState(false);
   const [aliasNote, setAliasNote] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
   const totals = useMemo(() => draftTotals(draft, getGstEnabled(), getGstRate()), [draft]);
   const byId = useMemo(() => new Map(menu.map((m) => [m.id, m])), [menu]);
-  const suggestions = useMemo(() => (fixing ? suggestDishes(fixing, menu, loadCustomAliases()) : []), [fixing, menu]);
+  const suggestions = useMemo(() => {
+    if (!fixing) return [];
+    const q = search.trim().toLowerCase();
+    // Typing searches the whole menu; otherwise show dishes that sound like the word.
+    return q ? menu.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8) : suggestDishes(fixing, menu, loadCustomAliases());
+  }, [fixing, menu, search]);
   const mayAlias = authController.can('menu.manage');
   const check = needsCheck(draft);
 
@@ -46,6 +52,7 @@ export function BillDraftCard({ draft, menu, onChange, onCancel, onOpenInBilling
     onChange(next);
     setFixing(null);
     setRemember(false);
+    setSearch('');
   };
 
   return (
@@ -126,7 +133,13 @@ export function BillDraftCard({ draft, menu, onChange, onCancel, onOpenInBilling
           <div className="flex flex-wrap gap-1.5">
             {draft.unknown.map((w, i) => (
               <span key={`${w}-${i}`} className="inline-flex items-center">
-                <Chip selected={fixing === w} onClick={() => setFixing(fixing === w ? null : w)} className="min-h-[36px] rounded-r-none px-3 text-[12px]">
+                <Chip
+                  selected={fixing === w}
+                  onClick={() => {
+                    setFixing(fixing === w ? null : w);
+                    setSearch('');
+                  }}
+                  className="min-h-[36px] rounded-r-none px-3 text-[12px]">
                   <Wand2 className="h-3.5 w-3.5" /> {w}
                 </Chip>
                 <button
@@ -142,8 +155,18 @@ export function BillDraftCard({ draft, menu, onChange, onCancel, onOpenInBilling
           </div>
           {fixing && (
             <div className="space-y-2 rounded-control border border-line bg-surface p-2">
+              <Input
+                type="text"
+                inputMode="search"
+                aria-label="Search the menu"
+                placeholder="Search the menu"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                prefix={<Search />}
+                wrapperClassName="space-y-0"
+              />
               {suggestions.length === 0 ? (
-                <p className="px-1 text-[12px] text-muted">No dish sounds like "{fixing}". Use Open in Billing to add it by hand.</p>
+                <p className="px-1 text-[12px] text-muted">{search.trim() ? 'No dish with that name.' : `No dish sounds like "${fixing}". Search the menu above.`}</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {suggestions.map((m) => (
