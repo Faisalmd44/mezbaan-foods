@@ -167,6 +167,7 @@ const KIT_FILES = [
   'src/components/BluetoothPrinterModal.tsx',
   'src/components/MenuManageScreen.tsx',
   'src/components/AiAssistantModal.tsx',
+  'src/components/BillDraftCard.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {

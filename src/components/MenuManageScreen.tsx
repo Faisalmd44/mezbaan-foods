@@ -9,7 +9,8 @@ import {
   getLowStockThreshold,
   saveLowStockThreshold
 } from '../data/storage';
-import { Plus, Minus, Utensils, AlertTriangle, AlertCircle, SlidersVertical, Package, Layers, CheckCircle2, RotateCcw, Calculator, Trash2 } from 'lucide-react';
+import { Plus, Minus, Utensils, AlertTriangle, AlertCircle, SlidersVertical, Package, Layers, CheckCircle2, RotateCcw, Calculator, Trash2, Mic, X } from 'lucide-react';
+import { autoAliases, loadCustomAliases, setCustomAliases, type AliasMap } from '../voice/aliases';
 import { filterMenu, marginPct, stockCounts, stockOfItem, stockStatus, type MenuStockFilter } from '../menu/menuView';
 import { Badge, Button, Card, Chip, EmptyState, Input, Modal, Switch, cn } from '../ui';
 import { FOCUS_RING, PRESS, inputClass } from '../ui/styles';
@@ -47,6 +48,37 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
   const [rawUnitCatalog, setRawUnitCatalog] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
   const [recipeModalItem, setRecipeModalItem] = useState<MenuItem | null>(null);
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<MenuItem | null>(null);
+  // Phase 7a: voice names for the AI assistant.
+  const [customAliases, setCustomAliasesState] = useState<AliasMap>(() => loadCustomAliases());
+  const [aliasItem, setAliasItem] = useState<MenuItem | null>(null);
+  const [aliasDraft, setAliasDraft] = useState<string[]>([]);
+  const [aliasInput, setAliasInput] = useState('');
+  const [aliasError, setAliasError] = useState<string | null>(null);
+  const autoNames = React.useMemo(() => autoAliases(menuItems), [menuItems]);
+  const openAliases = (item: MenuItem) => {
+    setAliasItem(item);
+    setAliasDraft(customAliases[String(item.id)] ?? []);
+    setAliasInput('');
+    setAliasError(null);
+  };
+  const addAliasDraft = () => {
+    const t = aliasInput.trim();
+    if (!t) return;
+    setAliasDraft((prev) => (prev.some((x) => x.toLowerCase() === t.toLowerCase()) ? prev : [...prev, t]));
+    setAliasInput('');
+    setAliasError(null);
+  };
+  const saveAliases = () => {
+    if (!aliasItem) return;
+    const pending = aliasInput.trim() ? [...aliasDraft, aliasInput.trim()] : aliasDraft;
+    const r = setCustomAliases(aliasItem, pending, menuItems);
+    if (!r.ok) {
+      setAliasError(r.error);
+      return;
+    }
+    setCustomAliasesState(loadCustomAliases());
+    setAliasItem(null);
+  };
   const [draftIngredients, setDraftIngredients] = useState<RecipeIngredientLine[]>([]);
   const [draftPackaging, setDraftPackaging] = useState<string>('0');
   const [selectedIngId, setSelectedIngId] = useState<string>(() => loadRecipeRawUnits()[0]?.id || '');
@@ -321,6 +353,17 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
                               {rCost > 0 ? `Cost ${rupees(rCost)} · ${margin}%` : 'Add recipe cost'}
                             </Badge>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => openAliases(item)}
+                            className={cn('inline-flex min-h-[32px] items-center rounded-full', FOCUS_RING)}
+                            aria-label={`Voice names for ${item.name}`}
+                          >
+                            <Badge size="sm" tone={(customAliases[String(item.id)]?.length ?? 0) > 0 ? 'info' : 'neutral'}>
+                              <Mic className="h-3 w-3" />
+                              {(customAliases[String(item.id)]?.length ?? 0) > 0 ? `${customAliases[String(item.id)].length} voice names` : 'Voice names'}
+                            </Badge>
+                          </button>
                         </p>
                       </div>
                     </div>
@@ -561,6 +604,79 @@ export const MenuManageScreen: React.FC<MenuManageScreenProps> = ({
           </Modal>
         );
       })()}
+
+      {/* Phase 7a: voice names */}
+      {aliasItem && (
+        <Modal
+          open
+          size="sm"
+          onClose={() => setAliasItem(null)}
+          title={`Voice names: ${aliasItem.name}`}
+          description="Words the AI assistant understands for this dish, in any language or spelling (e.g. ZB, zingar, ज़िंगर)."
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setAliasItem(null)}>
+                Cancel
+              </Button>
+              <Button size="lg" onClick={saveAliases}>
+                Save
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Understood already</p>
+              <div className="flex flex-wrap gap-1.5">
+                {[aliasItem.name.toLowerCase(), ...(autoNames.get(aliasItem.id) ?? []).filter((a) => a !== aliasItem.name.toLowerCase())].slice(0, 12).map((a) => (
+                  <Badge key={a} tone="neutral">
+                    {a}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Your voice names</p>
+              {aliasDraft.length === 0 ? (
+                <p className="text-[13px] text-muted">None yet.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {aliasDraft.map((a) => (
+                    <span key={a} className="inline-flex items-center gap-1 rounded-full border border-info/20 bg-info-soft py-1 pl-3 pr-1 text-[13px] font-medium text-info">
+                      {a}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${a}`}
+                        onClick={() => setAliasDraft((prev) => prev.filter((x) => x !== a))}
+                        className={cn('inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-surface', FOCUS_RING)}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addAliasDraft();
+              }}
+            >
+              <Input label="Add a voice name" value={aliasInput} onChange={(e) => setAliasInput(e.target.value)} placeholder="e.g. ZB" wrapperClassName="flex-1" maxLength={40} />
+              <Button type="submit" variant="secondary" size="icon" aria-label="Add voice name">
+                <Plus className="h-4 w-4" />
+              </Button>
+            </form>
+            {aliasError && (
+              <p role="alert" className="rounded-control border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
+                {aliasError}
+              </p>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {/* Delete confirmation */}
       {deleteConfirmItem && (

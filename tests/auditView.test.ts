@@ -34,7 +34,7 @@ test('every action maps to a group; unknown actions keep their code as the label
   for (const code of ['auth.admin.setup', 'auth.approval', 'auth.denied', 'auth.locked', 'auth.login', 'auth.login.failed', 'auth.pin.changed', 'auth.pin.reset', 'auth.pins.converted', 'auth.switch',
     'bill.afterClose', 'bill.create', 'bill.delete', 'data.restore', 'data.restore.failed', 'day.close', 'day.reopen', 'expense.add', 'expense.edit', 'expense.delete', 'expense.carryOver',
     'khata.conversion', 'khata.conversion.failed', 'khata.customer.clear', 'khata.customer.delete', 'khata.customer.payment', 'khata.customer.udhaar', 'khata.staff.advance', 'khata.staff.clearMonth',
-    'khata.staff.delete', 'khata.staff.food', 'menu.add', 'menu.availability', 'menu.delete', 'menu.reset', 'menu.stock', 'settings.change', 'settings.overhead', 'staff.add', 'staff.edit', 'staff.remove',
+    'khata.staff.delete', 'khata.staff.food', 'menu.add', 'menu.aliases', 'menu.availability', 'menu.delete', 'menu.reset', 'menu.stock', 'settings.change', 'settings.overhead', 'staff.add', 'staff.edit', 'staff.remove',
     'stock.adjust', 'stock.count', 'stock.link', 'stock.setup', 'stock.waste', 'refund.create', 'salary.paid', 'salary.undo', 'attendance.mark', 'purchase.edit', 'purchase.payment', 'purchase.catalog.edit',
     'recipe.edit', 'recipe.units.edit', 'supplier.add', 'supplier.edit', 'supplier.delete', 'supplier.deactivate', 'supplier.payment', 'supplier.payment.edit', 'supplier.payment.delete']) {
     assert.notEqual(actionLabel(code), code, `no label for ${code}`);

@@ -74,6 +74,7 @@ const LABELS: Record<string, string> = {
   'menu.availability': 'Menu item on/off',
   'menu.stock': 'Menu stock changed',
   'menu.reset': 'Official menu restored',
+  'menu.aliases': 'Voice names changed',
   'stock.count': 'Stock count',
   'stock.waste': 'Wastage',
   'stock.adjust': 'Stock adjusted',

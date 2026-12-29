@@ -4,19 +4,21 @@ import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadStaffKhata } from '../utils/staffKhata';
 import { loadItemRecipes, calculateRecipeCost } from '../utils/recipeCosting';
 import { formatPrice } from '../utils/format';
-import { parseBillCommand, ParsedBillDraft } from '../utils/aiBillParser';
+import { parseVoiceBill } from '../voice/parseBill';
+import { loadCustomAliases } from '../voice/aliases';
+import { draftTotals, fromVoiceDraft, toCartLines, type BillDraft } from '../voice/draft';
+import { BillDraftCard } from './BillDraftCard';
 import { getGstEnabled, getGstRate } from '../data/storage';
 import { recordCustomerKhataSale } from '../khata/khataRevenue';
 import { computeProfit, makePeriod } from '../finance/profit';
 import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
-import { computeBillTotals, BillTotals } from '../finance/billTotals';
 import { sumRupees } from '../finance/money';
 import { authController } from '../auth/authController';
 import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { allowSaleNow } from '../closing/guards';
 import { markAfterCloseSale } from '../closing/dailyClosing';
-import { Sparkles, Send, TrendingUp, IndianRupee, AlertTriangle, Award, ReceiptText } from 'lucide-react';
+import { Sparkles, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 import { Button, Input, Modal, cn } from '../ui';
 import { FOCUS_RING, PRESS } from '../ui/styles';
 
@@ -42,9 +44,10 @@ interface AiAssistantModalProps {
     customerName?: string
   ) => ReceiptData;
   onBillCreated?: () => void;
+  /** Phase 7a: open the draft in the normal Billing checkout (dishes pre-filled). */
+  onOpenInBilling?: (draft: BillDraft) => void;
 }
 
-type PendingDraft = ParsedBillDraft & { totals: BillTotals };
 
 interface ChatMessage {
   id: string;
@@ -78,10 +81,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   staffList,
   currentStaffName,
   createOrderTransaction,
-  onBillCreated
+  onBillCreated,
+  onOpenInBilling
 }) => {
   const [query, setQuery] = useState('');
-  const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<BillDraft | null>(null);
+  const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -242,43 +247,34 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const handleConfirmDraft = async () => {
     if (!pendingDraft || savingRef.current) return;
     savingRef.current = true; // blocks a double tap from saving twice
+    setSaving(true);
     const draft = pendingDraft;
     try {
       // Phase 4e: a sale after today was closed needs Admin approval and is marked.
       const sale = await allowSaleNow();
       if (!sale.ok) return;
-      const { totals } = draft;
-      const hasName = draft.customerName && draft.customerName !== 'Walk-in';
+      const totals = draftTotals(draft, getGstEnabled(), getGstRate());
+      const hasName = Boolean(draft.customerName);
+      const cartLines: CartLine[] = toCartLines(draft);
 
-      if (draft.paymentMode === 'KHATA') {
+      if (draft.payment === 'KHATA') {
         // Same as POS "Customer Khata": an UDHAAR entry, no cash bill.
         if (!hasName) {
           setMessages((prev) => [
             ...prev,
             { id: `ask-${Date.now()}`, sender: 'AI', text: '❓ Khata ke liye customer ka naam batayein, jaise: "Rahman ke khata mein 2 zinger burger".' }
           ]);
-          setPendingDraft(null);
           return;
         }
         const r = recordCustomerKhataSale({
-          customerName: draft.customerName,
+          customerName: draft.customerName!,
           totals: { subtotal: totals.subtotal, taxRate: totals.taxRate, taxAmount: totals.taxAmount, discountAmount: totals.discountAmount, total: totals.total },
-          cartLines: draft.lines.map((l) => ({
-            itemId: l.menuItem.id, name: l.menuItem.name, unitPrice: l.unitPrice, quantity: l.qty, isVeg: l.menuItem.isVeg, lineTotal: l.lineTotal
-          })),
+          cartLines,
           staffName: currentStaffName || staffList[0]?.name || 'Admin',
           createOrder: createOrderTransaction
         });
         if (sale.afterClose && r.billNumber) markAfterCloseSale(sale.dateKey, r.billNumber);
       } else {
-        const cartLines: CartLine[] = draft.lines.map((l) => ({
-          itemId: l.menuItem.id,
-          name: l.menuItem.name,
-          unitPrice: l.unitPrice,
-          quantity: l.qty,
-          isVeg: l.menuItem.isVeg,
-          lineTotal: l.lineTotal
-        }));
         // Same path as POS checkout: saves the bill, deducts stock, syncs to Google Sheet.
         const receipt = createOrderTransaction(
           totals.subtotal,
@@ -286,12 +282,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           totals.taxAmount,
           totals.discountAmount,
           totals.total,
-          draft.paymentMode,
-          draft.paymentMode === 'CASH' ? totals.total : null,
-          draft.paymentMode === 'CASH' ? 0 : null,
+          draft.payment,
+          draft.payment === 'CASH' ? totals.total : null,
+          draft.payment === 'CASH' ? 0 : null,
           currentStaffName || staffList[0]?.name || 'Admin',
           cartLines,
-          hasName ? draft.customerName : undefined
+          hasName ? draft.customerName! : undefined
         );
         if (sale.afterClose) markAfterCloseSale(sale.dateKey, receipt.billNumber);
       }
@@ -301,7 +297,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         {
           id: `saved-${Date.now()}`,
           sender: 'AI',
-          text: `✅ Bill saved! ${draft.customerName} — ₹${formatPrice(totals.total)} (${draft.paymentMode})${draft.paymentMode === 'KHATA' ? ' • Customer Khata mein add ho gaya!' : ' • Sales tab mein add ho gaya!'}`
+          text: `✅ Bill saved! ${draft.customerName ?? 'Walk-in'} — ₹${formatPrice(totals.total)} (${draft.payment})${draft.payment === 'KHATA' ? ' • Customer Khata mein add ho gaya!' : ' • Sales tab mein add ho gaya!'}`
         }
       ]);
       setPendingDraft(null);
@@ -317,20 +313,20 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       ]);
     } finally {
       savingRef.current = false;
+      setSaving(false);
     }
   };
 
   const generateAnswer = (rawQ: string): string => {
-    const parsed = parseBillCommand(rawQ, menuItems);
-    if (parsed) {
-      const totals = computeBillTotals({
-        lineTotals: parsed.lines.map((l) => l.lineTotal),
-        gstEnabled: getGstEnabled(),
-        gstRate: getGstRate()
-      });
-      const draft: PendingDraft = { ...parsed, total: totals.total, totals };
+    // Phase 7a: parser v2 (Hindi script, Hinglish, English; voice names).
+    const parsed = parseVoiceBill([rawQ], menuItems, loadCustomAliases());
+    if (parsed && parsed.billIntent && (parsed.lines.length > 0 || parsed.unknown.length > 0)) {
+      const draft = fromVoiceDraft(parsed);
       setPendingDraft(draft);
-      return `🧾 Bill Draft ready hai (${draft.customerName} • ${draft.paymentMode}). Neeche check karke Confirm & Save dabayein!`;
+      const unsure = draft.lines.filter((l) => l.uncertain).length;
+      return draft.lines.length === 0
+        ? '🧾 Koi dish samajh nahi aayi. Neeche shabd par tap karke dish chunein, ya dobara bolein.'
+        : `🧾 Bill draft ready hai (${draft.customerName ?? 'Walk-in'} • ${draft.payment}).${unsure ? ` ${unsure} line check karein.` : ''} "Open in Billing" ya "Confirm & save" dabayein.`;
     }
     const q = rawQ.toLowerCase();
     // Phase 3: profit, margins and costs are Admin-only.
@@ -524,33 +520,22 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           </div>
 
           {pendingDraft && (
-            <div className="space-y-2 rounded-card border border-warning/25 bg-warning-soft p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                  <ReceiptText className="h-4 w-4 text-warning" />
-                  {pendingDraft.customerName} · <span className="text-brand-text">{pendingDraft.paymentMode}</span>
-                </p>
-                <span className="text-[15px] font-bold tabular-nums text-ink">₹{formatPrice(pendingDraft.total)}</span>
-              </div>
-              <ul className="max-h-28 space-y-1 overflow-y-auto border-t border-warning/20 pt-2 text-[13px] tabular-nums">
-                {pendingDraft.lines.map((l, i) => (
-                  <li key={i} className="flex justify-between text-ink">
-                    <span>
-                      {l.menuItem.name} × {l.qty}
-                    </span>
-                    <span className="font-semibold">₹{formatPrice(l.lineTotal)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Button variant="secondary" onClick={() => setPendingDraft(null)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleConfirmDraft}>Confirm & save</Button>
-              </div>
+            <div className="max-h-[50dvh] overflow-y-auto">
+              <BillDraftCard
+                draft={pendingDraft}
+                menu={menuItems}
+                onChange={setPendingDraft}
+                onCancel={() => setPendingDraft(null)}
+                saving={saving}
+                onSave={handleConfirmDraft}
+                onOpenInBilling={() => {
+                  if (!onOpenInBilling) return;
+                  onOpenInBilling(pendingDraft);
+                  setPendingDraft(null);
+                }}
+              />
             </div>
           )}
-
           <form
             onSubmit={(e) => {
               e.preventDefault();
