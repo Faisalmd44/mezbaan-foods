@@ -567,52 +567,16 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   if (!jsonStr) {
                     setSyncStatus({ ok: false, text: "❌ No valid backup found on Google Sheet (check doGet in Apps Script)." });
                   } else {
-                    const parsed = JSON.parse(jsonStr);
+                    // Atomic restore: validates the whole backup and writes every key
+                    // (bills, menu, staff, khata, attendance, salary, recipes, purchases)
+                    // or nothing at all.
                     const ok = importAppDataJSON(jsonStr);
-                    if (!ok) {
-                      if (Array.isArray(parsed.categories)) localStorage.setItem("mezbaan_categories", JSON.stringify(parsed.categories));
-                      if (Array.isArray(parsed.menuItems)) localStorage.setItem("mezbaan_menu_items", JSON.stringify(parsed.menuItems));
-                      if (Array.isArray(parsed.bills)) localStorage.setItem("mezbaan_bills", JSON.stringify(parsed.bills));
-                      if (Array.isArray(parsed.staff)) localStorage.setItem("mezbaan_staff", JSON.stringify(parsed.staff));
+                    if (ok) {
+                      setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });
+                      setTimeout(() => window.location.reload(), 1000);
+                    } else {
+                      setSyncStatus({ ok: false, text: "❌ Restore failed: backup is invalid or could not be saved. Your current data was not changed." });
                     }
-                    if (parsed.staffKhata) localStorage.setItem("mezbaan_staff_khata_entries", JSON.stringify(parsed.staffKhata));
-                    if (parsed.customerKhata) localStorage.setItem("mezbaan_customer_khata_tx", JSON.stringify(parsed.customerKhata));
-                    if (parsed.attendance || parsed.attendanceByName) {
-                      const restoredAtt: Record<string, Record<number, string>> =
-                        parsed.attendance && typeof parsed.attendance === "object" ? { ...parsed.attendance } : {};
-                      if (parsed.attendanceByName && typeof parsed.attendanceByName === "object") {
-                        let currentStaff: any[] = [];
-                        try {
-                          currentStaff = JSON.parse(localStorage.getItem("mezbaan_staff") || "[]");
-                        } catch {}
-                        if (!Array.isArray(currentStaff) || currentStaff.length === 0) {
-                          currentStaff = Array.isArray(parsed.staff) ? parsed.staff : [];
-                        }
-                        const nameToId: Record<string, number> = {};
-                        for (const s of currentStaff) {
-                          if (s && s.name && s.id !== undefined) {
-                            nameToId[String(s.name).trim().toLowerCase()] = Number(s.id);
-                          }
-                        }
-                        for (const [dateKey, nameMap] of Object.entries(parsed.attendanceByName as Record<string, Record<string, string>>)) {
-                          if (!restoredAtt[dateKey]) restoredAtt[dateKey] = {};
-                          for (const [sName, status] of Object.entries(nameMap || {})) {
-                            const matchedId = nameToId[String(sName).trim().toLowerCase()];
-                            if (matchedId !== undefined) {
-                              restoredAtt[dateKey][matchedId] = status;
-                            }
-                          }
-                        }
-                      }
-                      localStorage.setItem("mezbaan_staff_attendance", JSON.stringify(restoredAtt));
-                    }
-                    if (parsed.salaryPayments) localStorage.setItem("mezbaan_staff_salary_payments", JSON.stringify(parsed.salaryPayments));
-                    if (parsed.itemRecipes) localStorage.setItem("mezbaan_item_recipes_v1", JSON.stringify(parsed.itemRecipes));
-                    if (parsed.recipeRawUnits) localStorage.setItem("mezbaan_recipe_raw_units_v1", JSON.stringify(parsed.recipeRawUnits));
-                    if (parsed.purchaseCatalog) localStorage.setItem("mezbaan_purchase_catalog_v1", JSON.stringify(parsed.purchaseCatalog));
-                    if (parsed.purchaseLedger) localStorage.setItem("mezbaan_daily_purchase_ledger_v1", JSON.stringify(parsed.purchaseLedger));
-                    setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });
-                    setTimeout(() => window.location.reload(), 1000);
                   }
                 } catch (err: any) {
                   setSyncStatus({ ok: false, text: "❌ Restore failed: " + (err?.message || "Unknown error") });

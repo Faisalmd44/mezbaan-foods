@@ -5,6 +5,8 @@ import { Category, MenuItem, CartLine, PaymentMode, ViewMode, Staff, ReceiptData
 import { formatPrice } from '../utils/format';
 import { FoodItemImage } from './FoodItemImage';
 import { getGstEnabled, saveGstEnabled, getGstRate } from '../data/storage';
+import { computeBillTotals } from '../finance/billTotals';
+import { roundRupees } from '../finance/money';
 import {
   Search,
   LayoutGrid,
@@ -117,26 +119,23 @@ export const PosScreen: React.FC<PosScreenProps> = ({
     return cartLines.reduce((sum, line) => sum + line.quantity, 0);
   }, [cartLines]);
 
-  const subtotal = useMemo(() => {
-    return cartLines.reduce((sum, line) => sum + line.lineTotal, 0);
-  }, [cartLines]);
-
-  const discountAmount = useMemo(() => {
-    const flatVal = parseFloat(discountFlatText);
-    if (!isNaN(flatVal) && flatVal > 0) {
-      return Math.min(subtotal, flatVal);
-    }
-    return subtotal * (discountPercent / 100);
-  }, [subtotal, discountPercent, discountFlatText]);
-
-  const taxableAmount = Math.max(0, subtotal - discountAmount);
-  const taxRate = applyGst ? gstRate : 0.0;
-  const taxAmount = applyGst ? taxableAmount * (taxRate / 100) : 0.0;
-  const total = Math.max(0, taxableAmount + taxAmount);
+  // Same rules as before (flat discount wins over %, GST on the discounted amount),
+  // now rounded to the paisa so stored amounts equal printed amounts.
+  const { subtotal, discountAmount, taxRate, taxAmount, total } = useMemo(
+    () =>
+      computeBillTotals({
+        lineTotals: cartLines.map((line) => line.lineTotal),
+        discountPercent,
+        discountFlat: parseFloat(discountFlatText),
+        gstEnabled: applyGst,
+        gstRate
+      }),
+    [cartLines, discountPercent, discountFlatText, applyGst, gstRate]
+  );
 
   const cashReceived = parseFloat(cashReceivedText) || null;
   const changeDue = paymentMode === 'CASH' && cashReceived !== null
-    ? Math.max(0, cashReceived - total)
+    ? Math.max(0, roundRupees(cashReceived - total))
     : null;
 
   const canPlaceOrder = useMemo(() => {

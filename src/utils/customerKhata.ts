@@ -13,10 +13,34 @@ export interface CustomerKhataTx {
 
 const CUST_KHATA_KEY = 'mezbaan_customer_khata_tx';
 
+/**
+ * Older AI-assistant versions saved udhaar entries in a different shape:
+ * { type: 'DEBIT', note, date, createdAt, id: 'ai-…' }. The Khata screen
+ * treats any type other than 'UDHAAR' as a payment, so those entries
+ * REDUCED the customer's balance. This maps them to the real shape.
+ * All original fields are kept, so nothing is lost.
+ */
+export function normalizeCustomerKhataTx(raw: any): CustomerKhataTx {
+  if (!raw || typeof raw !== 'object') return raw;
+  const isLegacyAi = raw.type === 'DEBIT';
+  if (!isLegacyAi && raw.dateStr !== undefined && raw.description !== undefined) return raw;
+  const ts = Number(raw.timestamp ?? raw.createdAt) || 0;
+  return {
+    ...raw,
+    type: isLegacyAi ? 'UDHAAR' : raw.type,
+    customerName: String(raw.customerName ?? ''),
+    amount: Number(raw.amount) || 0,
+    description: raw.description ?? raw.note ?? '',
+    dateStr: raw.dateStr ?? raw.date ?? (ts ? new Date(ts).toISOString().slice(0, 10) : ''),
+    timestamp: ts
+  };
+}
+
 export function loadCustomerKhata(): CustomerKhataTx[] {
   try {
     const raw = localStorage.getItem(CUST_KHATA_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(normalizeCustomerKhataTx) : [];
   } catch {
     return [];
   }

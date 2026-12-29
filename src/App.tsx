@@ -87,15 +87,6 @@ export function App() {
     saveCurrentStaffId(staff.id);
   };
 
-  useEffect(() => {
-    const hasCashier2 = staffList.some((s) => s.name.trim().toLowerCase() === 'cashier 2');
-    if (hasCashier2) {
-      const cleaned = staffList.filter((s) => s.name.trim().toLowerCase() !== 'cashier 2');
-      setStaffList(cleaned);
-      saveStaffList(cleaned);
-    }
-  }, []);
-
   const handleDeleteStaff = (staffId: number) => {
     if (staffList.length <= 1) return;
     const updated = staffList.filter((s) => s.id !== staffId);
@@ -346,6 +337,8 @@ export function App() {
           bills={bills}
           menuItems={menuItems}
           staffList={staffList}
+          currentStaffName={currentStaff.name}
+          createOrderTransaction={handleCreateOrder}
           onBillCreated={() => setBills(getBills())}
         />
       )}

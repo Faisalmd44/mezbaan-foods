@@ -11,10 +11,11 @@ import {
   loadRecipeRawUnits,
   saveRecipeRawUnits,
   RecipeRawUnitItem,
-  loadItemRecipes,
-  calculateRecipeCost
+  loadItemRecipes
 } from '../utils/recipeCosting';
 import { loadStaffKhata } from '../utils/staffKhata';
+import { computeProfit, makePeriod } from '../finance/profit';
+import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
 import {
   loadCustomerKhata,
   addCustomerKhataTx,
@@ -286,124 +287,19 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   });
 
   const profitAndPartnerMetrics = useMemo(() => {
-    const recipes = loadItemRecipes();
-
-    // Build normalized name -> recipe lookup from saved menu items in localStorage
-    const recipeByName: Record<string, any> = {};
-    for (const storageKey of ['mezbaan_menu_items', 'mezbaan_menu_items_v1']) {
-      try {
-        const rawMenu = localStorage.getItem(storageKey);
-        const parsedMenu = rawMenu ? JSON.parse(rawMenu) : [];
-        if (Array.isArray(parsedMenu)) {
-          for (const m of parsedMenu) {
-            const rec = recipes[Number(m.id)];
-            if (rec && m.name) {
-              recipeByName[String(m.name).trim().toLowerCase()] = rec;
-            }
-          }
-        }
-      } catch {}
-    }
-
-    let recipeMakingCost = 0;
-    const itemBreakdownMap: Record<string, { name: string; qtySold: number; unitCost: number; totalCost: number; hasRecipe: boolean }> = {};
-
-    for (const entry of displayedBills) {
-      const items = Array.isArray(entry.items) ? entry.items : [];
-      for (const line of items) {
-        const menuId = Number((line as any).menuItemId ?? (line as any).id ?? 0);
-        const itemName = String((line as any).itemName || (line as any).name || `Item #${menuId}`);
-        const normName = itemName.trim().toLowerCase();
-        const qty = Number((line as any).quantity ?? (line as any).qty ?? 0);
-        const recipe = recipes[menuId] || recipeByName[normName];
-        const unitRecipeCost = calculateRecipeCost(recipe);
-        const lineCost = unitRecipeCost * qty;
-        recipeMakingCost += lineCost;
-
-        const key = `${menuId}_${itemName}`;
-        if (!itemBreakdownMap[key]) {
-          itemBreakdownMap[key] = {
-            name: itemName,
-            qtySold: 0,
-            unitCost: unitRecipeCost,
-            totalCost: 0,
-            hasRecipe: Boolean(recipe && unitRecipeCost > 0)
-          };
-        }
-        itemBreakdownMap[key].qtySold += qty;
-        itemBreakdownMap[key].totalCost += lineCost;
-      }
-    }
-
-    const rawMaterialItems = Object.values(itemBreakdownMap).sort((a, b) => b.totalCost - a.totalCost || b.qtySold - a.qtySold);
-
-    // Match Staff Khata & Salary payments within the displayedBills date window
-    const khataState = loadStaffKhata();
-    const validDates = new Set<string>();
-    for (const entry of displayedBills) {
-      const ts = Number(entry.bill?.createdAt || 0);
-      if (ts > 0) {
-        const d = new Date(ts);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        validDates.add(key);
-      }
-    }
-
-    // Also include today or current month keys when filter is active even if 0 bills
-    const now = new Date();
-    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    if (selectedDayKey) validDates.add(selectedDayKey);
-    else if (dateFilter === 'today') validDates.add(todayKey);
-
-    const matchDate = (dateStr?: string) => {
-      if (!dateStr) return false;
-      if (dateFilter === 'all' && !selectedDayKey) return true;
-      if (dateFilter === 'month' && !selectedDayKey) return dateStr.startsWith(monthPrefix);
-      return validDates.has(dateStr);
-    };
-
-    const staffKhataCost = (Array.isArray(khataState.entries) ? khataState.entries : [])
-      .filter((e) => matchDate(e.date))
-      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-    const staffSalaryCost = (Array.isArray(khataState.salaryPayments) ? khataState.salaryPayments : [])
-      .filter((p) => matchDate(p.paidDate))
-      .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-
-    const overhead =
-      selectedDayKey
-        ? 0
-        : dateFilter === 'month'
-        ? Math.max(0, parseFloat(overheadByMonth[monthPrefix] || '0') || 0)
-        : dateFilter === 'all'
-        ? Object.values(overheadByMonth).reduce((s, v) => s + Math.max(0, parseFloat(v || '0') || 0), 0)
-        : 0;
-    const totalExpenses = recipeMakingCost + staffKhataCost + staffSalaryCost + overhead;
-    const netProfit = scopeMetrics.total - totalExpenses;
-    const partnerShare5 = netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0;
-    const ownerShare95 = netProfit > 0 ? Math.round((netProfit - partnerShare5) * 100) / 100 : netProfit;
-
-    let purchaseLedgerTotal = 0;
-    for (const [dKey, dayEntries] of Object.entries(purchaseLedger || {})) {
-      if (matchDate(dKey) && dayEntries && typeof dayEntries === 'object') {
-        for (const ent of Object.values(dayEntries as Record<string, any>)) {
-          purchaseLedgerTotal += (Number(ent?.qty) || 0) * (Number(ent?.rate) || 0);
-        }
-      }
-    }
-
-    return {
-      recipeMakingCost: Math.round(recipeMakingCost * 100) / 100,
-      purchaseLedgerTotal: Math.round(purchaseLedgerTotal * 100) / 100,
-      rawMaterialItems,
-      staffExpense: Math.round((staffKhataCost + staffSalaryCost) * 100) / 100,
-      overhead,
-      netProfit: Math.round(netProfit * 100) / 100,
-      partnerShare5,
-      ownerShare95
-    };
-  }, [displayedBills, scopeMetrics.total, dateFilter, selectedDayKey, overheadByMonth, purchaseLedger]);
+    // All profit math lives in src/finance/profit.ts (shared with the AI assistant).
+    const period = makePeriod({ filter: dateFilter, selectedDayKey });
+    return computeProfit({
+      bills: displayedBills,
+      period,
+      recipes: loadItemRecipes(),
+      menuSources: loadMenuNameSources(),
+      staffKhata: loadStaffKhata(),
+      salaryPayments: loadSalaryPayments(),
+      overheadByMonth,
+      purchaseLedger
+    });
+  }, [displayedBills, dateFilter, selectedDayKey, overheadByMonth, purchaseLedger]);
 
   const selectedDayData = useMemo(() => {
     if (!selectedDayKey) return null;
