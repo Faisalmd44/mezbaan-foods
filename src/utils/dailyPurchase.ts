@@ -1,3 +1,6 @@
+import { kv } from '../data/persistence';
+import { KEYS } from '../data/keys';
+
 export interface PurchaseCatalogItem {
   id: string;
   name: string;
@@ -13,8 +16,8 @@ export interface DailyPurchaseEntry {
 
 export type DailyPurchaseLedger = Record<string, Record<string, DailyPurchaseEntry>>;
 
-const CATALOG_KEY = 'mezbaan_purchase_catalog_v1';
-const LEDGER_KEY = 'mezbaan_daily_purchase_ledger_v1';
+const CATALOG_KEY = KEYS.PURCHASE_CATALOG;
+const LEDGER_KEY = KEYS.PURCHASE_LEDGER;
 
 export const DEFAULT_PURCHASE_CATALOG: PurchaseCatalogItem[] = [
   { id: 'p_french_fries', name: 'French fries', unitHint: 'pack', defaultRate: 300 },
@@ -60,9 +63,9 @@ export const DEFAULT_PURCHASE_CATALOG: PurchaseCatalogItem[] = [
 
 export function loadPurchaseCatalog(): PurchaseCatalogItem[] {
   try {
-    const raw = localStorage.getItem(CATALOG_KEY);
+    const raw = kv.getItem(CATALOG_KEY);
     if (!raw) {
-      localStorage.setItem(CATALOG_KEY, JSON.stringify(DEFAULT_PURCHASE_CATALOG));
+      kv.setItem(CATALOG_KEY, JSON.stringify(DEFAULT_PURCHASE_CATALOG));
       return DEFAULT_PURCHASE_CATALOG;
     }
     const parsed = JSON.parse(raw);
@@ -73,12 +76,12 @@ export function loadPurchaseCatalog(): PurchaseCatalogItem[] {
 }
 
 export function savePurchaseCatalog(list: PurchaseCatalogItem[]): void {
-  localStorage.setItem(CATALOG_KEY, JSON.stringify(list));
+  kv.setItem(CATALOG_KEY, JSON.stringify(list));
 }
 
 export function loadPurchaseLedger(): DailyPurchaseLedger {
   try {
-    const raw = localStorage.getItem(LEDGER_KEY);
+    const raw = kv.getItem(LEDGER_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -86,5 +89,5 @@ export function loadPurchaseLedger(): DailyPurchaseLedger {
 }
 
 export function savePurchaseLedger(ledger: DailyPurchaseLedger): void {
-  localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
+  kv.setItem(LEDGER_KEY, JSON.stringify(ledger));
 }

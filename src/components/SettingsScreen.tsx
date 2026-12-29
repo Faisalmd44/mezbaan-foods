@@ -23,6 +23,7 @@ import { exportAppDataJSON, importAppDataJSON,
   saveRestaurantGstin
 } from '../data/storage';
 import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
+import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
 
 interface SettingsScreenProps {
   currentStaff: Staff;
@@ -46,12 +47,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [isSyncingSheet, setIsSyncingSheet] = useState<boolean>(false);
   const [syncStatus, setSyncStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
-  const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem("mezbaan_dark_mode") === "true");
+  const [darkMode, setDarkMode] = useState<boolean>(() => getDarkMode());
 
   const handleToggleDarkMode = () => {
     const next = !darkMode;
     setDarkMode(next);
-    localStorage.setItem('mezbaan_dark_mode', String(next));
+    saveDarkMode(next);
     if (next) {
       document.documentElement.classList.add('dark');
     } else {
@@ -65,8 +66,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const handleToggleGst = () => {
     const next = !gstEnabled;
     setGstEnabledState(next);
-    saveGstEnabled(next);
-    localStorage.setItem('mezban_apply_gst', String(next));
+    saveGstEnabled(next); // also writes the legacy mezban_apply_gst key
     showFeedback(next ? `GST (${gstRate}%) calculation enabled` : 'GST disabled (0%)');
   };
 

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BluetoothSppPlugin.class);
         registerPlugin(BackupPlugin.class);
         registerPlugin(ShareImagePlugin.class);
+        registerPlugin(SqlitePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

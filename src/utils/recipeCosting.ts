@@ -1,3 +1,6 @@
+import { kv } from '../data/persistence';
+import { KEYS } from '../data/keys';
+
 export interface RecipeIngredientLine {
   id: string;
   purchaseItemId: string;
@@ -23,8 +26,8 @@ export interface RecipeRawUnitItem {
   unitRate: number;
 }
 
-const RECIPE_STORAGE_KEY = 'mezbaan_item_recipes_v1';
-const RECIPE_RAW_UNITS_KEY = 'mezbaan_recipe_raw_units_v1';
+const RECIPE_STORAGE_KEY = KEYS.ITEM_RECIPES;
+const RECIPE_RAW_UNITS_KEY = KEYS.RECIPE_RAW_UNITS;
 
 export const DEFAULT_RECIPE_RAW_UNITS: RecipeRawUnitItem[] = [
   { id: 'ru_veg_patty', name: 'Veg Patty', unit: '1 pc', unitRate: 15 },
@@ -48,9 +51,9 @@ export const DEFAULT_RECIPE_RAW_UNITS: RecipeRawUnitItem[] = [
 
 export function loadRecipeRawUnits(): RecipeRawUnitItem[] {
   try {
-    const raw = localStorage.getItem(RECIPE_RAW_UNITS_KEY);
+    const raw = kv.getItem(RECIPE_RAW_UNITS_KEY);
     if (!raw) {
-      localStorage.setItem(RECIPE_RAW_UNITS_KEY, JSON.stringify(DEFAULT_RECIPE_RAW_UNITS));
+      kv.setItem(RECIPE_RAW_UNITS_KEY, JSON.stringify(DEFAULT_RECIPE_RAW_UNITS));
       return DEFAULT_RECIPE_RAW_UNITS;
     }
     const parsed = JSON.parse(raw);
@@ -61,12 +64,12 @@ export function loadRecipeRawUnits(): RecipeRawUnitItem[] {
 }
 
 export function saveRecipeRawUnits(list: RecipeRawUnitItem[]): void {
-  localStorage.setItem(RECIPE_RAW_UNITS_KEY, JSON.stringify(list));
+  kv.setItem(RECIPE_RAW_UNITS_KEY, JSON.stringify(list));
 }
 
 export function loadItemRecipes(): RecipeMap {
   try {
-    const raw = localStorage.getItem(RECIPE_STORAGE_KEY);
+    const raw = kv.getItem(RECIPE_STORAGE_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -74,7 +77,7 @@ export function loadItemRecipes(): RecipeMap {
 }
 
 export function saveItemRecipes(map: RecipeMap): void {
-  localStorage.setItem(RECIPE_STORAGE_KEY, JSON.stringify(map));
+  kv.setItem(RECIPE_STORAGE_KEY, JSON.stringify(map));
 }
 
 export function calculateRecipeCost(recipe?: ItemRecipe): number {

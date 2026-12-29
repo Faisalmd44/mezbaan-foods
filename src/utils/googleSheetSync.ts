@@ -1,69 +1,29 @@
 import { CapacitorHttp } from '@capacitor/core';
 import { ReceiptData } from '../types';
 import { exportAppDataJSON } from '../data/storage';
+import { getGoogleSheetUrl, setGoogleSheetUrl } from '../data/devicePrefs';
 
-const SHEET_URL_KEY = 'mezbaan_google_sheet_url';
+export { getGoogleSheetUrl, setGoogleSheetUrl };
 
-export function getGoogleSheetUrl(): string {
-  return localStorage.getItem(SHEET_URL_KEY) || '';
-}
-
-export function setGoogleSheetUrl(url: string): void {
-  localStorage.setItem(SHEET_URL_KEY, url.trim());
-}
-
+/**
+ * Full backup (same as the file export, which already includes khata,
+ * purchases, recipes, salary, attendance + attendanceByName) with inline
+ * base64 menu images removed, so a Google Sheet cell's 50k-char limit is
+ * not exceeded.
+ */
 function buildCompactBackupJSON(): string {
+  const raw = exportAppDataJSON();
   try {
-    const raw = exportAppDataJSON();
     const parsed = JSON.parse(raw);
-    // Strip large base64 data-URI images so Google Sheet cell 50k char limit never overflows
     if (Array.isArray(parsed.menuItems)) {
       parsed.menuItems = parsed.menuItems.map((item: any) => ({
         ...item,
-        imageUrl: item.imageUrl && item.imageUrl.startsWith('data:') ? '' : item.imageUrl
+        imageUrl: item.imageUrl && String(item.imageUrl).startsWith('data:') ? '' : item.imageUrl
       }));
-    }
-    const purchaseCatRaw = localStorage.getItem('mezbaan_purchase_catalog_v1');
-    if (purchaseCatRaw) parsed.purchaseCatalog = JSON.parse(purchaseCatRaw);
-    const purchaseLedgerRaw = localStorage.getItem('mezbaan_daily_purchase_ledger_v1');
-    if (purchaseLedgerRaw) parsed.purchaseLedger = JSON.parse(purchaseLedgerRaw);
-    const custKhataRaw = localStorage.getItem('mezbaan_customer_khata_tx');
-    if (custKhataRaw) parsed.customerKhata = JSON.parse(custKhataRaw);
-    const khataRaw = localStorage.getItem('mezbaan_staff_khata_entries');
-    if (khataRaw) parsed.staffKhata = JSON.parse(khataRaw);
-    const recRaw = localStorage.getItem('mezbaan_item_recipes_v1');
-    const rawUnitsStr = localStorage.getItem('mezbaan_recipe_raw_units_v1');
-    if (rawUnitsStr) parsed.recipeRawUnits = JSON.parse(rawUnitsStr);
-    if (recRaw) parsed.itemRecipes = JSON.parse(recRaw);
-    const salPayRaw = localStorage.getItem('mezbaan_staff_salary_payments');
-    if (salPayRaw) parsed.salaryPayments = JSON.parse(salPayRaw);
-    const attRaw = localStorage.getItem('mezbaan_staff_attendance');
-    if (attRaw) {
-      const attObj = JSON.parse(attRaw);
-      parsed.attendance = attObj;
-      // Also map attendance by normalized staff name so ID shifts after reinstall never lose records
-      const staffList = Array.isArray(parsed.staff) ? parsed.staff : [];
-      const idToName: Record<string, string> = {};
-      for (const s of staffList) {
-        if (s && s.id !== undefined && s.name) {
-          idToName[String(s.id)] = String(s.name).trim().toLowerCase();
-        }
-      }
-      const byName: Record<string, Record<string, string>> = {};
-      for (const [dateKey, dayMap] of Object.entries(attObj || {})) {
-        if (dayMap && typeof dayMap === 'object') {
-          byName[dateKey] = {};
-          for (const [sid, status] of Object.entries(dayMap as Record<string, string>)) {
-            const sName = idToName[String(sid)];
-            if (sName) byName[dateKey][sName] = status;
-          }
-        }
-      }
-      parsed.attendanceByName = byName;
     }
     return JSON.stringify(parsed);
   } catch {
-    return exportAppDataJSON();
+    return raw;
   }
 }
 

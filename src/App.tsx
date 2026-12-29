@@ -45,10 +45,7 @@ export function App() {
       if (Array.isArray(custom.detail)) {
         setBills(custom.detail);
       } else {
-        try {
-          const raw = localStorage.getItem("mezban_bills");
-          if (raw) setBills(JSON.parse(raw));
-        } catch {}
+        setBills(getBills());
       }
     };
     window.addEventListener("mezbaan-bills-updated", onBillsUpdated);
@@ -144,10 +141,10 @@ export function App() {
       const updated = prev.filter((item) => item.id !== itemId);
       try {
         saveMenuItems(updated);
-      } catch {
-        try {
-          localStorage.setItem('mezbaan_menu_items', JSON.stringify(updated));
-        } catch {}
+      } catch (err) {
+        // Previously fell back to writing an unused key ("mezbaan_menu_items"),
+        // which silently left the real menu unchanged. Log instead.
+        console.error('Failed to save menu after delete', err);
       }
       return updated;
     });

@@ -38,47 +38,21 @@ interface StaffScreenProps {
   onDeleteStaff?: (staffId: number) => void;
 }
 
-interface SalaryPaymentRecord {
-  id: string;
-  staffId: number;
-  month: string;
-  netPaid: number;
-  paidDate: string;
-}
-
-const SALARY_PAYMENTS_KEY = 'mezbaan_staff_salary_payments';
-
-function loadSalaryPayments(): SalaryPaymentRecord[] {
-  try {
-    const raw = localStorage.getItem(SALARY_PAYMENTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveSalaryPayments(list: SalaryPaymentRecord[]): void {
-  localStorage.setItem(SALARY_PAYMENTS_KEY, JSON.stringify(list));
-}
-
-export type AttendanceStatus = 'PRESENT' | 'HALF_DAY' | 'ABSENT';
-type AttendanceMap = Record<string, Record<number, AttendanceStatus>>;
-
 import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
+import {
+  loadSalaryPayments,
+  saveSalaryPayments,
+  loadAttendance,
+  saveAttendance as saveAttendanceData,
+  type SalaryPaymentRecord,
+  type AttendanceMap,
+  type AttendanceStatus
+} from '../data/payroll';
 
-const ATTENDANCE_STORAGE_KEY = 'mezbaan_staff_attendance';
-
-function loadAttendance(): AttendanceMap {
-  try {
-    const raw = localStorage.getItem(ATTENDANCE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
+export type { AttendanceStatus };
 
 function saveAttendance(data: AttendanceMap): void {
-  localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(data));
+  saveAttendanceData(data);
   // Trigger background cloud backup so attendance is always synced to Google Sheet
   syncFullBackupToGoogleSheet().catch(() => {});
 }
