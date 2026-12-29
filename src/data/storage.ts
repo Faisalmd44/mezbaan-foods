@@ -639,138 +639,245 @@ export function exportAppDataJSON(): string {
   return JSON.stringify(payload, null, 2);
 }
 
+export interface RestoreResult {
+  ok: boolean;
+  /** Exact reason the restore was refused or failed (ok = false). */
+  error?: string;
+  /** Fields that were skipped or converted; the rest was restored. */
+  warnings: string[];
+  /** Backup fields that were restored. */
+  restored: string[];
+}
+
+/** Short description of a value's type, for error messages. */
+function describeValue(v: unknown): string {
+  if (v === null) return 'empty (null)';
+  if (Array.isArray(v)) return `a list (${v.length} items)`;
+  if (typeof v === 'object') {
+    const keys = Object.keys(v as object);
+    return keys.length ? `an object with fields: ${keys.slice(0, 6).join(', ')}${keys.length > 6 ? ', …' : ''}` : 'an empty object';
+  }
+  if (typeof v === 'string') return `text (${v.length} characters)`;
+  return `${typeof v === 'number' ? 'a number' : typeof v === 'boolean' ? 'true/false' : typeof v} (${String(v)})`;
+}
+
+const KIND_LABEL = { array: 'a list', object: 'an object', string: 'text' } as const;
+
+type FieldCheck = { status: 'skip'; warning?: string } | { status: 'ok'; value: unknown; warning?: string } | { status: 'error'; error: string };
+
+/**
+ * Checks one data field. null / "" = not in backup (skipped, device data kept).
+ * Lists/objects saved as JSON text (common after a Google Sheet round trip) are parsed.
+ */
+function checkField(field: string, value: unknown, kind: 'array' | 'object' | 'string'): FieldCheck {
+  if (value === undefined) return { status: 'skip' };
+  if (value === null || value === '') {
+    return { status: 'skip', warning: `"${field}" was empty in the backup, so it was skipped (device data kept)` };
+  }
+  if (matchesKind(value, kind)) return { status: 'ok', value };
+  if (kind === 'string' && typeof value === 'number' && isFinite(value)) return { status: 'ok', value: String(value) };
+  if (typeof value === 'string' && kind !== 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (matchesKind(parsed, kind)) return { status: 'ok', value: parsed, warning: `"${field}" was stored as text; it was read as ${KIND_LABEL[kind]}` };
+    } catch {
+      // fall through to the error below
+    }
+  }
+  return { status: 'error', error: `"${field}" should be ${KIND_LABEL[kind]}, but the backup has ${describeValue(value)}` };
+}
+
+function toBoolean(v: unknown): boolean | undefined {
+  if (typeof v === 'boolean') return v;
+  if (v === 1 || v === 0) return v === 1;
+  if (typeof v === 'string' && /^(true|false)$/i.test(v.trim())) return v.trim().toLowerCase() === 'true';
+  return undefined;
+}
+
+function toNumber(v: unknown): number | undefined {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && isFinite(n) ? n : undefined;
+}
+
 /**
  * Restores a backup (file export or Google Sheet backup, any version).
  *
- * Atomic: the whole backup is validated first. If anything is invalid,
- * nothing is written. If a write fails part-way (e.g. storage full),
- * every key is rolled back to its value before the restore.
+ * Atomic: the whole backup is checked first. If a data field (bills, menu,
+ * khata, …) has the wrong structure, nothing is written and `error` says
+ * exactly which field and why. Settings with an unreadable value (GST on/off,
+ * GST rate, GSTIN, low-stock threshold) are skipped with a warning instead
+ * of blocking the restore of business data. If a write fails part-way
+ * (e.g. storage full), every key is rolled back to its value before.
  *
- * Keys missing from the backup are left unchanged on the device.
- * Returns true only if the full restore was applied.
+ * Fields missing (or empty) in the backup are left unchanged on the device.
  */
-export function importAppDataJSON(jsonStr: string): boolean {
+export function restoreAppDataJSON(jsonStr: string): RestoreResult {
+  const warnings: string[] = [];
+  const restored: string[] = [];
+  const fail = (error: string): RestoreResult => {
+    console.error(`Restore rejected: ${error}`);
+    return { ok: false, error, warnings, restored: [] };
+  };
+
   let data: unknown;
   try {
     data = JSON.parse(jsonStr);
-  } catch (e) {
-    console.error('Restore rejected: backup is not valid JSON', e);
-    return false;
+  } catch (e: any) {
+    return fail(`the backup is not valid JSON (${e?.message || e})`);
   }
-  if (!isPlainObject(data)) return false;
+  if (!isPlainObject(data)) return fail(`the backup should be an object, but it is ${describeValue(data)}`);
 
-  // 1. Validate and build the full write plan before touching storage.
+  // 1. Check everything and build the full write plan before touching storage.
   const plan = new Map<string, string>();
-  const fail = (reason: string): false => {
-    console.error(`Restore rejected: ${reason}`);
-    return false;
-  };
 
   const arrayFields: [string, string][] = [
     ['categories', STORAGE_KEYS.CATEGORIES],
     ['menuItems', STORAGE_KEYS.MENU_ITEMS],
-    ['staff', STORAGE_KEYS.STAFF]
+    ['staff', STORAGE_KEYS.STAFF],
+    ['bills', STORAGE_KEYS.BILLS]
   ];
+  const resolved: Record<string, unknown> = {};
   for (const [field, key] of arrayFields) {
-    if (data[field] === undefined) continue;
-    if (!Array.isArray(data[field])) return fail(`"${field}" must be a list`);
-    plan.set(key, JSON.stringify(data[field]));
-  }
-  if (data.bills !== undefined) {
-    if (!Array.isArray(data.bills)) return fail('"bills" must be a list');
-    plan.set(STORAGE_KEYS.BILLS, JSON.stringify(deduplicateBills(data.bills)));
+    const c = checkField(field, data[field], 'array');
+    if (c.status === 'error') return fail(c.error);
+    if (c.warning) warnings.push(c.warning);
+    if (c.status === 'ok') {
+      resolved[field] = c.value;
+      plan.set(key, JSON.stringify(field === 'bills' ? deduplicateBills(c.value as unknown[]) : c.value));
+      restored.push(field);
+    }
   }
 
-  if (data.gstEnabled !== undefined) {
-    if (typeof data.gstEnabled !== 'boolean') return fail('"gstEnabled" must be true/false');
-    const v = data.gstEnabled ? 'true' : 'false';
-    plan.set(STORAGE_KEYS.GST_ENABLED, v);
-    plan.set(KEYS.GST_ENABLED_LEGACY, v);
+  let restoredGstEnabled: boolean | undefined;
+  if (data.gstEnabled !== undefined && data.gstEnabled !== null) {
+    restoredGstEnabled = toBoolean(data.gstEnabled);
+    if (restoredGstEnabled === undefined) {
+      warnings.push(`"gstEnabled" should be true/false, but the backup has ${describeValue(data.gstEnabled)}; GST on/off was not changed`);
+    } else {
+      const v = restoredGstEnabled ? 'true' : 'false';
+      plan.set(STORAGE_KEYS.GST_ENABLED, v);
+      plan.set(KEYS.GST_ENABLED_LEGACY, v);
+      restored.push('gstEnabled');
+    }
   }
   let restoredGstRate: number | undefined;
-  if (data.gstRate !== undefined) {
-    if (typeof data.gstRate !== 'number' || !isFinite(data.gstRate)) return fail('"gstRate" must be a number');
-    restoredGstRate = Math.max(0, Math.min(100, Math.round(data.gstRate * 100) / 100));
-    const v = restoredGstRate.toString();
-    for (const k of [STORAGE_KEYS.GST_RATE, ...KEYS.GST_RATE_LEGACY]) plan.set(k, v);
+  if (data.gstRate !== undefined && data.gstRate !== null && data.gstRate !== '') {
+    const n = toNumber(data.gstRate);
+    if (n === undefined) {
+      warnings.push(`"gstRate" should be a number, but the backup has ${describeValue(data.gstRate)}; GST rate was not changed`);
+    } else {
+      restoredGstRate = Math.max(0, Math.min(100, Math.round(n * 100) / 100));
+      const v = restoredGstRate.toString();
+      for (const k of [STORAGE_KEYS.GST_RATE, ...KEYS.GST_RATE_LEGACY]) plan.set(k, v);
+      restored.push('gstRate');
+    }
   }
   let restoredGstin: string | undefined;
-  if (data.gstin !== undefined) {
-    if (typeof data.gstin !== 'string') return fail('"gstin" must be text');
-    restoredGstin = data.gstin.trim().toUpperCase();
-    plan.set(STORAGE_KEYS.GSTIN, restoredGstin);
-    plan.set(KEYS.GSTIN_LEGACY, restoredGstin);
+  if (data.gstin !== undefined && data.gstin !== null) {
+    if (typeof data.gstin !== 'string' && typeof data.gstin !== 'number') {
+      warnings.push(`"gstin" should be text, but the backup has ${describeValue(data.gstin)}; GSTIN was not changed`);
+    } else {
+      restoredGstin = String(data.gstin).trim().toUpperCase();
+      plan.set(STORAGE_KEYS.GSTIN, restoredGstin);
+      plan.set(KEYS.GSTIN_LEGACY, restoredGstin);
+      restored.push('gstin');
+    }
   }
-  if (data.lowStockThreshold !== undefined) {
-    const n = data.lowStockThreshold;
-    if (typeof n !== 'number' || !isFinite(n) || n < 1) return fail('"lowStockThreshold" must be a number >= 1');
-    plan.set(STORAGE_KEYS.LOW_STOCK_THRESHOLD, String(Math.floor(n)));
+  if (data.lowStockThreshold !== undefined && data.lowStockThreshold !== null && data.lowStockThreshold !== '') {
+    const n = toNumber(data.lowStockThreshold);
+    if (n === undefined || n < 1) {
+      warnings.push(`"lowStockThreshold" should be a number of at least 1, but the backup has ${describeValue(data.lowStockThreshold)}; it was not changed`);
+    } else {
+      plan.set(STORAGE_KEYS.LOW_STOCK_THRESHOLD, String(Math.floor(n)));
+      restored.push('lowStockThreshold');
+    }
   }
 
   for (const [field, { key, kind }] of Object.entries(BACKUP_DATA_KEYS)) {
     if (field === 'attendance') continue; // merged with attendanceByName below
-    const value = data[field];
-    if (value === undefined) continue;
-    if (!matchesKind(value, kind)) return fail(`"${field}" has the wrong format`);
-    plan.set(key, kind === 'string' ? (value as string) : JSON.stringify(value));
+    const c = checkField(field, data[field], kind);
+    if (c.status === 'error') return fail(c.error);
+    if (c.warning) warnings.push(c.warning);
+    if (c.status === 'ok') {
+      plan.set(key, kind === 'string' ? String(c.value) : JSON.stringify(c.value));
+      restored.push(field);
+    }
   }
 
   // Attendance: keep ID-keyed records, and fill in name-keyed records
   // (Sheet backups) by matching staff names. Uses the restored staff list
   // when the backup has one, otherwise the staff currently on the device.
-  if (data.attendance !== undefined || data.attendanceByName !== undefined) {
-    if (data.attendance !== undefined && !isPlainObject(data.attendance)) return fail('"attendance" has the wrong format');
-    if (data.attendanceByName !== undefined && !isPlainObject(data.attendanceByName)) {
-      return fail('"attendanceByName" has the wrong format');
-    }
-    const restored: Record<string, Record<string, unknown>> = {};
-    if (isPlainObject(data.attendance)) {
-      for (const [dateKey, dayMap] of Object.entries(data.attendance)) {
-        if (isPlainObject(dayMap)) restored[dateKey] = { ...dayMap };
+  const att = checkField('attendance', data.attendance, 'object');
+  if (att.status === 'error') return fail(att.error);
+  if (att.warning) warnings.push(att.warning);
+  const attByName = checkField('attendanceByName', data.attendanceByName, 'object');
+  if (attByName.status === 'error') return fail(attByName.error);
+  if (attByName.warning) warnings.push(attByName.warning);
+  if (att.status === 'ok' || attByName.status === 'ok') {
+    const restoredAtt: Record<string, Record<string, unknown>> = {};
+    if (att.status === 'ok') {
+      for (const [dateKey, dayMap] of Object.entries(att.value as Record<string, unknown>)) {
+        if (isPlainObject(dayMap)) restoredAtt[dateKey] = { ...dayMap };
       }
     }
-    if (isPlainObject(data.attendanceByName)) {
-      const staffForMapping: Staff[] = Array.isArray(data.staff) ? (data.staff as Staff[]) : getStaffList();
+    if (attByName.status === 'ok') {
+      const staffForMapping: Staff[] = Array.isArray(resolved.staff) ? (resolved.staff as Staff[]) : getStaffList();
       const nameToId: Record<string, number> = {};
       for (const s of staffForMapping) {
         if (s && s.name && s.id !== undefined) nameToId[String(s.name).trim().toLowerCase()] = Number(s.id);
       }
-      for (const [dateKey, nameMap] of Object.entries(data.attendanceByName)) {
+      for (const [dateKey, nameMap] of Object.entries(attByName.value as Record<string, unknown>)) {
         if (!isPlainObject(nameMap)) continue;
-        if (!restored[dateKey]) restored[dateKey] = {};
+        if (!restoredAtt[dateKey]) restoredAtt[dateKey] = {};
         for (const [name, status] of Object.entries(nameMap)) {
           const id = nameToId[String(name).trim().toLowerCase()];
-          if (id !== undefined) restored[dateKey][String(id)] = status;
+          if (id !== undefined) restoredAtt[dateKey][String(id)] = status;
         }
       }
     }
-    plan.set(BACKUP_DATA_KEYS.attendance.key, JSON.stringify(restored));
+    plan.set(BACKUP_DATA_KEYS.attendance.key, JSON.stringify(restoredAtt));
+    restored.push('attendance');
   }
 
-  if (plan.size === 0) return fail('no recognizable Mezbaan data in backup');
+  if (plan.size === 0) {
+    const fields = Object.keys(data);
+    return fail(`no Mezbaan data found in the backup (fields present: ${fields.length ? fields.slice(0, 10).join(', ') : 'none'})`);
+  }
 
   // 2. Snapshot current values, then write. Roll back on any failure.
   const snapshot = new Map<string, string | null>();
   for (const key of plan.keys()) snapshot.set(key, kv.getItem(key));
+  let writingKey = '';
   try {
-    for (const [key, value] of plan) kv.setItem(key, value);
-  } catch (e) {
+    for (const [key, value] of plan) {
+      writingKey = key;
+      kv.setItem(key, value);
+    }
+  } catch (e: any) {
     console.error('Restore failed while writing; rolling back all changes', e);
+    const rollbackFailed: string[] = [];
     for (const [key, previous] of snapshot) {
       try {
         if (previous === null) kv.removeItem(key);
         else kv.setItem(key, previous);
       } catch (rollbackErr) {
         console.error(`Rollback failed for ${key}`, rollbackErr);
+        rollbackFailed.push(key);
       }
     }
-    return false;
+    const size = Math.round((plan.get(writingKey)?.length ?? 0) / 1024);
+    return {
+      ok: false,
+      error: `could not save "${writingKey}" (${size} KB): ${e?.message || e}${rollbackFailed.length ? ` — could not undo: ${rollbackFailed.join(', ')}` : ''}`,
+      warnings,
+      restored: []
+    };
   }
 
   // 3. Notify listeners, as the individual save* functions do.
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    if (typeof data.gstEnabled === 'boolean') {
-      window.dispatchEvent(new CustomEvent('mezban_gst_enabled_changed', { detail: { enabled: data.gstEnabled } }));
+    if (restoredGstEnabled !== undefined) {
+      window.dispatchEvent(new CustomEvent('mezban_gst_enabled_changed', { detail: { enabled: restoredGstEnabled } }));
     }
     if (restoredGstRate !== undefined) {
       window.dispatchEvent(new CustomEvent('mezban_gst_rate_changed', { detail: { rate: restoredGstRate } }));
@@ -779,5 +886,10 @@ export function importAppDataJSON(jsonStr: string): boolean {
       window.dispatchEvent(new CustomEvent('mezban_gstin_changed', { detail: { gstin: restoredGstin } }));
     }
   }
-  return true;
+  return { ok: true, warnings, restored };
+}
+
+/** Boolean form of restoreAppDataJSON (kept for existing callers). */
+export function importAppDataJSON(jsonStr: string): boolean {
+  return restoreAppDataJSON(jsonStr).ok;
 }

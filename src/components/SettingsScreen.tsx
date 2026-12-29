@@ -12,7 +12,7 @@ import {
   Moon,
   Sun
 } from 'lucide-react';
-import { exportAppDataJSON, importAppDataJSON,
+import { exportAppDataJSON, restoreAppDataJSON, type RestoreResult,
   getLowStockThreshold,
   saveLowStockThreshold,
   getGstEnabled,
@@ -24,6 +24,13 @@ import { exportAppDataJSON, importAppDataJSON,
 } from '../data/storage';
 import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
+
+function restoreFailureText(result: RestoreResult): string {
+  const unchanged = result.error && result.error.includes("could not undo")
+    ? " Some data may have changed; restore your latest backup file."
+    : " Your current data was not changed.";
+  return `❌ Restore failed: ${result.error || "unknown reason"}.${unchanged}`;
+}
 
 interface SettingsScreenProps {
   currentStaff: Staff;
@@ -570,12 +577,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     // Atomic restore: validates the whole backup and writes every key
                     // (bills, menu, staff, khata, attendance, salary, recipes, purchases)
                     // or nothing at all.
-                    const ok = importAppDataJSON(jsonStr);
-                    if (ok) {
-                      setSyncStatus({ ok: true, text: "✅ Restored from Google Sheet! Reloading app..." });
-                      setTimeout(() => window.location.reload(), 1000);
+                    const result = restoreAppDataJSON(jsonStr);
+                    if (result.ok) {
+                      const skipped = result.warnings.length ? ` Note: ${result.warnings.join('; ')}.` : "";
+                      setSyncStatus({ ok: true, text: `✅ Restored from Google Sheet (${result.restored.join(", ")}). Reloading app...${skipped}` });
+                      setTimeout(() => window.location.reload(), result.warnings.length ? 8000 : 1500);
                     } else {
-                      setSyncStatus({ ok: false, text: "❌ Restore failed: backup is invalid or could not be saved. Your current data was not changed." });
+                      setSyncStatus({ ok: false, text: restoreFailureText(result) });
                     }
                   }
                 } catch (err: any) {
@@ -665,11 +673,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 const reader = new FileReader();
                 reader.onload = (ev) => {
                   const content = ev.target?.result as string;
-                  if (importAppDataJSON(content)) {
-                    alert("Data restored successfully! The app will reload now.");
+                  const result = restoreAppDataJSON(content);
+                  if (result.ok) {
+                    const skipped = result.warnings.length ? `\n\nNote: ${result.warnings.join('\n')}` : "";
+                    alert(`Data restored successfully! The app will reload now.${skipped}`);
                     window.location.reload();
                   } else {
-                    alert("Invalid backup file. Please select a valid Mezbaan backup file.");
+                    alert(restoreFailureText(result));
                   }
                 };
                 reader.readAsText(file);
