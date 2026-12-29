@@ -154,6 +154,9 @@ const KIT_FILES = [
   'src/components/ExpensesPanel.tsx',
   'src/components/RefundModal.tsx',
   'src/components/KhataPanel.tsx',
+  'src/components/PurchasePanel.tsx',
+  'src/components/StockPanel.tsx',
+  'src/components/SuppliersPanel.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
@@ -166,7 +169,7 @@ test('kit code uses tokens, not raw hex colours', () => {
 test('every colour utility in the kit refers to a defined token', () => {
   const tokenNames = new Set(Object.keys(THEMES.light).map((t) => cssVarName(t as keyof ThemeColors).replace('--mz-', '')));
   const builtIn = new Set(['white', 'black', 'transparent', 'current', 'inherit']);
-  const notColour = /^(xs|sm|base|lg|xl|\d?xl|left|right|center|justify|none|\d+|[rltbxy]|[rltbxy]-.*|\[.*\]|offset-2|ellipsis|wrap|nowrap|clip)$/;
+  const notColour = /^(xs|sm|base|lg|xl|\d?xl|left|right|center|justify|none|\d+|[rltbxy]|[rltbxy]-.*|\[.*\]|offset-2|ellipsis|wrap|nowrap|clip|dashed|dotted|solid|double)$/;
   const bad: string[] = [];
   for (const rel of KIT_FILES) {
     const src = read(rel);
