@@ -710,10 +710,19 @@ function checkField(field: string, value: unknown, kind: 'array' | 'object' | 's
   }
   if (matchesKind(value, kind)) return { status: 'ok', value };
   if (kind === 'string' && typeof value === 'number' && isFinite(value)) return { status: 'ok', value: String(value) };
+  // An empty record map (attendance, purchases, recipes…) often comes back as
+  // an empty list [] after a Google Sheet / JSON round trip. Nothing is lost
+  // by reading it as an empty map, so it no longer blocks the whole restore.
+  if (kind === 'object' && Array.isArray(value) && value.length === 0) {
+    return { status: 'ok', value: {} };
+  }
   if (typeof value === 'string' && kind !== 'string') {
     try {
       const parsed = JSON.parse(value);
       if (matchesKind(parsed, kind)) return { status: 'ok', value: parsed, warning: `"${field}" was stored as text; it was read as ${KIND_LABEL[kind]}` };
+      if (kind === 'object' && Array.isArray(parsed) && parsed.length === 0) {
+        return { status: 'ok', value: {} };
+      }
     } catch {
       // fall through to the error below
     }

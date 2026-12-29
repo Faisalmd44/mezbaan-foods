@@ -218,3 +218,14 @@ test('kit sheets sit above old popups (receipt) but below the PIN screens, so a 
   }
   assert.match(read('src/ui/Modal.tsx'), /MODAL_LAYER/);
 });
+
+test('phone fixes: the header name never shows half-cut, and the big Khata / Staff button pairs stack on narrow phones', () => {
+  const nav = read('src/components/Navigation.tsx');
+  const h1 = /<h1 className="([^"]+)">MEZBAAN<\/h1>/.exec(nav)?.[1] ?? '';
+  assert.ok(h1 && !h1.includes('truncate'), 'MEZBAAN is shown whole or not at all');
+  assert.match(nav, /hidden shrink-0 leading-tight min-\[480px\]:block/);
+  for (const rel of ['src/components/KhataPanel.tsx', 'src/components/StaffScreen.tsx']) {
+    assert.match(read(rel), /grid grid-cols-1 gap-2 min-\[400px\]:grid-cols-2/, rel);
+  }
+  assert.match(read('src/ui/Button.tsx'), /min-w-0 truncate/, 'button text shrinks with … instead of spilling out');
+});
