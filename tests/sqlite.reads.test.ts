@@ -106,7 +106,7 @@ test('a write while loading is kept (its newest value is used) and reaches SQLit
   };
   const report = await runReadSwitch(switchDeps(mirror).d);
   assert.equal(report.ok, true, JSON.stringify(report));
-  assert.deepEqual(report.updatedDuringLoad, [KEYS.CUSTOMER_KHATA]);
+  assert.ok(report.updatedDuringLoad.includes(KEYS.CUSTOMER_KHATA));
   assert.ok(loadCustomerKhata().some((t) => t.customerName === 'While Loading'));
   const v = await verifyNow(mirror);
   assert.equal(v.ok, true, v.problems.join('; '));

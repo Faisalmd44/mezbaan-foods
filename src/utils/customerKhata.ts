@@ -1,3 +1,4 @@
+import { appendAudit } from '../audit/audit';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -79,14 +80,24 @@ export function addCustomerKhataTx(
   };
   all.unshift(tx);
   saveCustomerKhata(all);
+  appendAudit(type === 'UDHAAR' ? 'khata.customer.udhaar' : 'khata.customer.payment', { target: tx.customerName, amount, details: { id: tx.id, date: tx.dateStr } });
   return tx;
 }
 
 export function deleteCustomerKhataTx(id: number): void {
-  saveCustomerKhata(loadCustomerKhata().filter((t) => t.id !== id));
+  const all = loadCustomerKhata();
+  const removed = all.find((t) => t.id === id);
+  saveCustomerKhata(all.filter((t) => t.id !== id));
+  if (removed) appendAudit('khata.customer.delete', { target: removed.customerName, amount: removed.amount, details: { id, type: removed.type, date: removed.dateStr } });
 }
 
 export function clearCustomerAccount(customerName: string): void {
   const key = customerName.trim().toLowerCase();
-  saveCustomerKhata(loadCustomerKhata().filter((t) => t.customerName.trim().toLowerCase() !== key));
+  const all = loadCustomerKhata();
+  const removed = all.filter((t) => t.customerName.trim().toLowerCase() === key);
+  saveCustomerKhata(all.filter((t) => t.customerName.trim().toLowerCase() !== key));
+  if (removed.length) {
+    const balance = removed.reduce((s, t) => s + (t.type === 'UDHAAR' ? t.amount : -t.amount), 0);
+    appendAudit('khata.customer.clear', { target: customerName.trim(), amount: balance, details: { entries: removed.length } });
+  }
 }

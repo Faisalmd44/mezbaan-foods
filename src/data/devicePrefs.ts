@@ -1,3 +1,4 @@
+import { appendAudit } from '../audit/audit';
 // Preferences that belong to this phone, not to the business records.
 import { kv } from './persistence';
 import { KEYS } from './keys';
@@ -15,7 +16,9 @@ export function getGoogleSheetUrl(): string {
 }
 
 export function setGoogleSheetUrl(url: string): void {
+  const before = getGoogleSheetUrl();
   kv.setItem(KEYS.GOOGLE_SHEET_URL, url.trim());
+  if (before !== url.trim()) appendAudit('settings.change', { target: 'googleSheetUrl', details: { set: Boolean(url.trim()) } });
 }
 
 export function getPrinterPref(key: 'ACTIVE_PRINTER_ID' | 'AUTO_PRINT' | 'DEFAULT_PAPER_WIDTH'): string | null {

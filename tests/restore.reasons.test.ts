@@ -79,6 +79,7 @@ test('wrong structure in a data field: nothing restored, error names the field a
   assert.equal(r.ok, false);
   assert.equal(r.error, '"staffKhata" should be a list, but the backup has an object with fields: entries, salaryPayments');
   assert.deepEqual(storage.dump(), before);
+  assert.deepEqual(storage.auditActions(), ['data.restore.failed']);
 });
 
 test('exact reasons for unreadable backups', () => {

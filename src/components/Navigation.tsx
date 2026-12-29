@@ -9,6 +9,10 @@ interface NavigationProps {
   currentStaff: Staff;
   onOpenPrinterModal: () => void;
   onOpenAiModal?: () => void;
+  /** Phase 3: which screens the signed-in person may open (tabs they can't open are hidden). */
+  canOpen?: (screen: AppScreen) => boolean;
+  /** Phase 3: tapping the staff badge opens "Switch user". */
+  onSwitchUser?: () => void;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -16,7 +20,9 @@ export const Navigation: React.FC<NavigationProps> = ({
   onNavigate,
   currentStaff,
   onOpenPrinterModal,
-  onOpenAiModal
+  onOpenAiModal,
+  canOpen,
+  onSwitchUser
 }) => {
   const [activePrinter, setActivePrinter] = useState(
     bluetoothPrinterService.getState().activePrinter
@@ -29,13 +35,15 @@ export const Navigation: React.FC<NavigationProps> = ({
     return () => unsub();
   }, []);
 
-  const navItems: { screen: AppScreen; label: string; icon: React.FC<{ className?: string }> }[] = [
+  const allNavItems: { screen: AppScreen; label: string; icon: React.FC<{ className?: string }> }[] = [
     { screen: 'POS', label: 'Billing', icon: Utensils },
     { screen: 'SALES', label: 'Sales', icon: ReceiptText },
     { screen: 'MENU', label: 'Menu', icon: BookOpen },
     { screen: 'STAFF', label: 'Staff', icon: Users },
     { screen: 'SETTINGS', label: 'Settings', icon: SettingsIcon }
   ];
+  const navItems = canOpen ? allNavItems.filter((i) => canOpen(i.screen)) : allNavItems;
+  const showSettingsShortcut = canOpen ? canOpen('SETTINGS') : true;
 
   return (
     <>
@@ -105,7 +113,8 @@ export const Navigation: React.FC<NavigationProps> = ({
           {/* Staff badge & Switch shortcut */}
           <button
             type="button"
-            onClick={() => onNavigate('STAFF')}
+            onClick={() => (onSwitchUser ? onSwitchUser() : onNavigate('STAFF'))}
+            title="Switch user"
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#F8F9FA] border border-[#E2E4E8] text-xs hover:border-neutral-400 transition-colors max-w-[115px] sm:max-w-none"
           >
             <CircleDot className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
@@ -113,6 +122,7 @@ export const Navigation: React.FC<NavigationProps> = ({
           </button>
 
           {/* Settings shortcut button */}
+          {showSettingsShortcut && (
           <button
             type="button"
             onClick={() => onNavigate('SETTINGS')}
@@ -125,6 +135,7 @@ export const Navigation: React.FC<NavigationProps> = ({
           >
             <SettingsIcon className="w-4 h-4" />
           </button>
+          )}
         </div>
       </header>
 

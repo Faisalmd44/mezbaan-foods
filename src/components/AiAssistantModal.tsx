@@ -11,6 +11,7 @@ import { computeProfit, makePeriod } from '../finance/profit';
 import { loadMenuNameSources, loadOverheadByMonth, loadSalaryPayments } from '../finance/sources';
 import { computeBillTotals, BillTotals } from '../finance/billTotals';
 import { sumRupees } from '../finance/money';
+import { authController } from '../auth/authController';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -308,9 +309,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       return `🧾 Bill Draft ready hai (${draft.customerName} • ${draft.paymentMode}). Neeche check karke Confirm & Save dabayein!`;
     }
     const q = rawQ.toLowerCase();
+    // Phase 3: profit, margins and costs are Admin-only.
+    const canSeeProfit = authController.can('reports.profit');
+    const profitOnly = 'Profit, margin aur cost ki details sirf Admin dekh sakte hain.';
 
     // 1. Profit query
     if (q.includes('profit') || q.includes('munafa') || q.includes('bachat') || q.includes('kamai')) {
+      if (!canSeeProfit) return profitOnly;
       return [
         `📊 ${analytics.curMonth} Profit Summary:`,
         `• Total Sales (${analytics.curBillsCount} bills): ₹${formatPrice(analytics.curSales)}`,
@@ -327,6 +332,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
     // 2. Most profitable item query
     if (q.includes('profitable') || q.includes('best') || q.includes('top') || q.includes('zyada')) {
+      if (!canSeeProfit) return profitOnly;
       const ranked = analytics.itemStats
         .filter((i) => i.curQty > 0 || i.hasRecipe)
         .map((i) => {
@@ -385,6 +391,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
     // 4. Which item price should be increased
     if (q.includes('price') || q.includes('badha') || q.includes('rate') || q.includes('margin')) {
+      if (!canSeeProfit) return profitOnly;
       const lowMarginItems = analytics.itemStats
         .filter((i) => i.hasRecipe && i.unitPrice > 0)
         .map((i) => {
@@ -414,7 +421,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     return [
       `📌 Mezbaan Live Snapshot (${analytics.curMonth}):`,
       `• Sales: ₹${formatPrice(analytics.curSales)} (${analytics.curBillsCount} bills)`,
-      `• Net Profit: ₹${formatPrice(analytics.netProfit)}\n• Partner Share (5%): ₹${formatPrice(analytics.partnerShare5)} (Owner 95%: ₹${formatPrice(analytics.ownerShare95)})`,
+      ...(canSeeProfit
+        ? [`• Net Profit: ₹${formatPrice(analytics.netProfit)}\n• Partner Share (5%): ₹${formatPrice(analytics.partnerShare5)} (Owner 95%: ₹${formatPrice(analytics.ownerShare95)})`]
+        : []),
       `• Active Staff: ${analytics.staffCount}`,
       'Aap pooch sakte hain: "Is month kitna profit hua?", "Sabse profitable item kaunsa hai?", "Pichhle month se sales kyun kam hui?", ya "Kis item ka price badhana chahiye?"'
     ].join('\n');

@@ -1,31 +1,9 @@
 import { CapacitorHttp } from '@capacitor/core';
 import { ReceiptData } from '../types';
-import { exportAppDataJSON } from '../data/storage';
+import { buildCompactBackupJSON } from './sheetBackupPayload';
 import { getGoogleSheetUrl, setGoogleSheetUrl } from '../data/devicePrefs';
 
 export { getGoogleSheetUrl, setGoogleSheetUrl };
-
-/**
- * Full backup (same as the file export, which already includes khata,
- * purchases, recipes, salary, attendance + attendanceByName) with inline
- * base64 menu images removed, so a Google Sheet cell's 50k-char limit is
- * not exceeded.
- */
-function buildCompactBackupJSON(): string {
-  const raw = exportAppDataJSON();
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.menuItems)) {
-      parsed.menuItems = parsed.menuItems.map((item: any) => ({
-        ...item,
-        imageUrl: item.imageUrl && String(item.imageUrl).startsWith('data:') ? '' : item.imageUrl
-      }));
-    }
-    return JSON.stringify(parsed);
-  } catch {
-    return raw;
-  }
-}
 
 async function postToAppsScript(url: string, payload: Record<string, any>): Promise<{ ok: boolean; message?: string }> {
   const cleanUrl = url.trim();

@@ -1,3 +1,4 @@
+import { appendAuditThrottled } from '../audit/audit';
 // Fixed monthly overhead used by the profit card (moved out of SalesScreen).
 import { kv, writeJson } from './persistence';
 import { KEYS } from './keys';
@@ -19,5 +20,9 @@ export function loadOverheadByMonth(now: Date = new Date()): Record<string, stri
 }
 
 export function saveOverheadByMonth(map: Record<string, string>): void {
+  const before = loadOverheadByMonth();
   writeJson(KEYS.OVERHEAD_BY_MONTH, map);
+  for (const month of Object.keys(map)) {
+    if (before[month] !== map[month]) appendAuditThrottled(`overhead.${month}`, 60_000, 'settings.overhead', { target: month });
+  }
 }

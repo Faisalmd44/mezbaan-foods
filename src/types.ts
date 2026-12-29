@@ -25,7 +25,11 @@ export interface MenuItem {
 export interface Staff {
   id: number;
   name: string;
-  pin: string;
+  /**
+   * Legacy plain-text PIN from before Phase 3. Converted to a salted hash
+   * (see src/auth) and removed on the next start; never written again.
+   */
+  pin?: string;
   role: StaffRole;
   isActive: boolean;
   joiningDate?: string;

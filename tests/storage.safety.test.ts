@@ -145,9 +145,11 @@ function parsedValues(keys: string[]) {
   }));
 }
 
-test('export then restore on an empty device reproduces every business key', () => {
+test('export then restore on an empty device reproduces every business key (PINs excluded)', () => {
   populateFullDevice();
   const before = parsedValues(BUSINESS_KEYS);
+  // Phase 3: backups never contain PINs.
+  before['mezban_staff'] = (before['mezban_staff'] as any[]).map(({ pin: _p, ...rest }) => rest);
   const backup = exportAppDataJSON();
 
   resetEnv();

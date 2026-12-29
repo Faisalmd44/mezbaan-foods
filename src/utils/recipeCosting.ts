@@ -1,3 +1,4 @@
+import { appendAuditThrottled } from '../audit/audit';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -65,6 +66,7 @@ export function loadRecipeRawUnits(): RecipeRawUnitItem[] {
 
 export function saveRecipeRawUnits(list: RecipeRawUnitItem[]): void {
   kv.setItem(RECIPE_RAW_UNITS_KEY, JSON.stringify(list));
+  appendAuditThrottled('recipe.units', 60_000, 'recipe.units.edit');
 }
 
 export function loadItemRecipes(): RecipeMap {
@@ -78,6 +80,7 @@ export function loadItemRecipes(): RecipeMap {
 
 export function saveItemRecipes(map: RecipeMap): void {
   kv.setItem(RECIPE_STORAGE_KEY, JSON.stringify(map));
+  appendAuditThrottled('recipes', 60_000, 'recipe.edit');
 }
 
 export function calculateRecipeCost(recipe?: ItemRecipe): number {

@@ -1,3 +1,4 @@
+import { appendAudit } from '../audit/audit';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -58,17 +59,26 @@ export function addStaffKhataEntry(
   };
   all.unshift(entry);
   saveStaffKhata(all);
+  appendAudit(type === 'FOOD' ? 'khata.staff.food' : 'khata.staff.advance', { target: staffName, amount, details: { id: entry.id, staffId, date: entry.dateStr } });
   return entry;
 }
 
 export function deleteStaffKhataEntry(entryId: number): void {
-  const all = loadStaffKhata().filter((e) => e.id !== entryId);
-  saveStaffKhata(all);
+  const before = loadStaffKhata();
+  const removed = before.find((e) => e.id === entryId);
+  saveStaffKhata(before.filter((e) => e.id !== entryId));
+  if (removed) appendAudit('khata.staff.delete', { target: removed.staffName, amount: removed.amount, details: { id: entryId, type: removed.type, date: removed.dateStr } });
 }
 
 export function clearStaffMonthKhata(staffId: number, monthPrefix: string): void {
-  const remaining = loadStaffKhata().filter(
-    (e) => !(e.staffId === staffId && e.dateStr.startsWith(monthPrefix))
-  );
-  saveStaffKhata(remaining);
+  const all = loadStaffKhata();
+  const removed = all.filter((e) => e.staffId === staffId && e.dateStr.startsWith(monthPrefix));
+  saveStaffKhata(all.filter((e) => !(e.staffId === staffId && e.dateStr.startsWith(monthPrefix))));
+  if (removed.length) {
+    appendAudit('khata.staff.clearMonth', {
+      target: removed[0].staffName,
+      amount: removed.reduce((s, e) => s + e.amount, 0),
+      details: { staffId, month: monthPrefix, entries: removed.length }
+    });
+  }
 }

@@ -1,0 +1,81 @@
+// Role-based permissions (Phase 3, approved matrix).
+import type { AppScreen, Staff, StaffRole } from '../types';
+
+export type Permission =
+  | 'billing'            // POS checkout, AI bill drafts
+  | 'sales.view'         // Sales list
+  | 'reports.profit'     // Net profit, partner share, AI profit answers
+  | 'khata.customer'     // Customer khata entries (add)
+  | 'khata.delete'       // Delete / clear any khata entries
+  | 'purchase'           // Daily purchase ledger, recipe unit rates
+  | 'menu.manage'        // Menu screen
+  | 'staff.view.all'     // See every staff member (Staff screen)
+  | 'staff.manage'       // Add / edit / remove staff, set PINs
+  | 'staff.khata.add'    // Add staff food / advance entries in the Staff screen
+  | 'salary.manage'      // Mark salary paid / undo
+  | 'attendance.all'     // Mark anyone's attendance
+  | 'attendance.own'     // Mark own attendance
+  | 'settings'           // Settings screen and every setting change
+  | 'data.restore';      // Restore from file / Google Sheet
+
+const ALL: Permission[] = [
+  'billing', 'sales.view', 'reports.profit', 'khata.customer', 'khata.delete', 'purchase', 'menu.manage',
+  'staff.view.all', 'staff.manage', 'staff.khata.add', 'salary.manage', 'attendance.all', 'attendance.own',
+  'settings', 'data.restore'
+];
+
+export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
+  ADMIN: ALL,
+  // Billing, sales list, khata entries, purchases (+ own attendance).
+  CASHIER: ['billing', 'sales.view', 'khata.customer', 'purchase', 'attendance.own'],
+  // Own attendance and own khata only.
+  FOOD_MAKER: ['attendance.own'],
+  KITCHEN_HELPER: ['attendance.own'],
+  WORKER: ['attendance.own']
+};
+
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  billing: 'billing',
+  'sales.view': 'viewing sales',
+  'reports.profit': 'viewing profit',
+  'khata.customer': 'customer khata',
+  'khata.delete': 'deleting khata entries',
+  purchase: 'purchases',
+  'menu.manage': 'managing the menu',
+  'staff.view.all': 'viewing all staff',
+  'staff.manage': 'managing staff',
+  'staff.khata.add': 'adding staff khata entries',
+  'salary.manage': 'salary payments',
+  'attendance.all': 'marking attendance',
+  'attendance.own': 'marking own attendance',
+  settings: 'changing settings',
+  'data.restore': 'restoring data'
+};
+
+/** Actions that always ask for a PIN (approved list), on top of the permission check. */
+export const PIN_REQUIRED: ReadonlySet<Permission> = new Set<Permission>([
+  'khata.delete', 'staff.manage', 'salary.manage', 'settings', 'data.restore'
+]);
+
+export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, perm: Permission): boolean {
+  if (!staff || staff.isActive === false) return false;
+  return (ROLE_PERMISSIONS[staff.role] ?? []).includes(perm);
+}
+
+const SCREEN_PERMISSION: Record<AppScreen, Permission | 'any'> = {
+  POS: 'billing',
+  SALES: 'sales.view',
+  MENU: 'menu.manage',
+  STAFF: 'any', // everyone sees at least their own record
+  SETTINGS: 'settings'
+};
+
+export function canOpenScreen(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, screen: AppScreen): boolean {
+  const p = SCREEN_PERMISSION[screen];
+  return p === 'any' ? Boolean(staff && staff.isActive !== false) : can(staff, p);
+}
+
+export function firstAllowedScreen(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined): AppScreen {
+  const order: AppScreen[] = ['POS', 'SALES', 'STAFF', 'MENU', 'SETTINGS'];
+  return order.find((s) => canOpenScreen(staff, s)) ?? 'STAFF';
+}
