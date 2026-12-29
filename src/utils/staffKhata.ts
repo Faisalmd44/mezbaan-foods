@@ -1,3 +1,6 @@
+import { kv } from '../data/persistence';
+import { KEYS } from '../data/keys';
+
 export type KhataEntryType = 'FOOD' | 'ADVANCE';
 
 export interface StaffKhataEntry {
@@ -11,11 +14,11 @@ export interface StaffKhataEntry {
   timestamp: number;
 }
 
-const KHATA_STORAGE_KEY = 'mezbaan_staff_khata_entries';
+const KHATA_STORAGE_KEY = KEYS.STAFF_KHATA;
 
 export function loadStaffKhata(): StaffKhataEntry[] {
   try {
-    const raw = localStorage.getItem(KHATA_STORAGE_KEY);
+    const raw = kv.getItem(KHATA_STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -23,7 +26,7 @@ export function loadStaffKhata(): StaffKhataEntry[] {
 }
 
 export function saveStaffKhata(entries: StaffKhataEntry[]): void {
-  localStorage.setItem(KHATA_STORAGE_KEY, JSON.stringify(entries));
+  kv.setItem(KHATA_STORAGE_KEY, JSON.stringify(entries));
 }
 
 export function getTodayDateStr(): string {

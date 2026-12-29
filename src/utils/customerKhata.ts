@@ -1,3 +1,6 @@
+import { kv } from '../data/persistence';
+import { KEYS } from '../data/keys';
+
 export type CustomerTxType = 'UDHAAR' | 'PAYMENT';
 
 export interface CustomerKhataTx {
@@ -11,7 +14,7 @@ export interface CustomerKhataTx {
   timestamp: number;
 }
 
-const CUST_KHATA_KEY = 'mezbaan_customer_khata_tx';
+const CUST_KHATA_KEY = KEYS.CUSTOMER_KHATA;
 
 /**
  * Older AI-assistant versions saved udhaar entries in a different shape:
@@ -38,7 +41,7 @@ export function normalizeCustomerKhataTx(raw: any): CustomerKhataTx {
 
 export function loadCustomerKhata(): CustomerKhataTx[] {
   try {
-    const raw = localStorage.getItem(CUST_KHATA_KEY);
+    const raw = kv.getItem(CUST_KHATA_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.map(normalizeCustomerKhataTx) : [];
   } catch {
@@ -47,7 +50,7 @@ export function loadCustomerKhata(): CustomerKhataTx[] {
 }
 
 export function saveCustomerKhata(list: CustomerKhataTx[]): void {
-  localStorage.setItem(CUST_KHATA_KEY, JSON.stringify(list));
+  kv.setItem(CUST_KHATA_KEY, JSON.stringify(list));
 }
 
 export function getTodayStr(): string {

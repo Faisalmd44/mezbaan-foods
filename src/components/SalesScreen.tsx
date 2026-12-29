@@ -1,4 +1,5 @@
-import { deleteBillRecord } from '../data/storage';
+import { deleteBillRecord, createKhataRecoveryBill } from '../data/storage';
+import { loadOverheadByMonth, saveOverheadByMonth } from '../data/overhead';
 import {
   loadPurchaseCatalog,
   savePurchaseCatalog,
@@ -273,18 +274,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [overheadByMonth, setOverheadByMonth] = useState<Record<string, string>>(() => {
-    try {
-      const raw = localStorage.getItem('mezbaan_profit_overhead_by_month_v1');
-      if (raw) return JSON.parse(raw);
-      const legacy = localStorage.getItem('mezbaan_profit_overhead_v1');
-      const now = new Date();
-      const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      return legacy && parseFloat(legacy) > 0 ? { [curKey]: legacy } : {};
-    } catch {
-      return {};
-    }
-  });
+  const [overheadByMonth, setOverheadByMonth] = useState<Record<string, string>>(() => loadOverheadByMonth());
 
   const profitAndPartnerMetrics = useMemo(() => {
     // All profit math lives in src/finance/profit.ts (shared with the AI assistant).
@@ -820,45 +810,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                             );
                             if (modalTxType === 'PAYMENT') {
                               try {
-                                const rawBills = localStorage.getItem("mezban_bills");
-                                const billsList = rawBills ? JSON.parse(rawBills) : [];
-                                const dObj = modalDate ? new Date(`${modalDate}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
-                                const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
-                                const ymd = (modalDate || getTodayStr()).replace(/-/g, "");
-                                const kId = Date.now();
-                                const khataBill = {
-                                  bill: {
-                                    id: kId,
-                                    billNumber: `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`,
-                                    timestamp: ts,
-                                    customerName: cleanName,
-                                    subtotal: amt,
-                                    discountAmount: 0,
-                                    taxRate: 0,
-                                    taxAmount: 0,
-                                    totalAmount: amt,
-                                    paymentMode: modalPayMode,
-                                    cashReceived: modalPayMode === "CASH" ? amt : null,
-                                    changeGiven: modalPayMode === "CASH" ? 0 : null,
-                                    staffName: "Admin",
-                                    itemCount: 1,
-                                    gstin: ""
-                                  },
-                                  items: [
-                                    {
-                                      id: kId + 1,
-                                      billId: kId,
-                                      itemId: 99999,
-                                      itemName: `Khata Recovery (${cleanName})`,
-                                      unitPrice: amt,
-                                      quantity: 1,
-                                      lineTotal: amt
-                                    }
-                                  ]
-                                };
-                                billsList.unshift(khataBill);
-                                localStorage.setItem("mezban_bills", JSON.stringify(billsList));
-                                window.dispatchEvent(new CustomEvent("mezbaan-bills-updated", { detail: billsList }));
+                                createKhataRecoveryBill(cleanName, amt, modalPayMode, modalDate);
                               } catch (err) {
                                 console.error("Khata bill sync err:", err);
                               }
@@ -1515,7 +1467,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               onChange={(e) => {
                 const updated = { ...overheadByMonth, [selectedExpenseMonth]: e.target.value };
                 setOverheadByMonth(updated);
-                localStorage.setItem('mezbaan_profit_overhead_by_month_v1', JSON.stringify(updated));
+                saveOverheadByMonth(updated);
               }}
               placeholder="0"
               className="w-20 px-2 py-1 text-right bg-[#F8F9FA] border border-[#E2E4E8] rounded-lg font-bold text-[#1E1E24]"

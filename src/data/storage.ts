@@ -11,19 +11,10 @@ import {
 } from '../types';
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS, INITIAL_STAFF } from './initialData';
 import { formatDateForBillId } from '../utils/format';
+import { kv } from './persistence';
+import { KEYS } from './keys';
 
-const STORAGE_KEYS = {
-  CATEGORIES: 'mezban_categories',
-  MENU_ITEMS: 'mezban_menu_items',
-  STAFF: 'mezban_staff',
-  CURRENT_STAFF_ID: 'mezban_current_staff_id',
-  BILLS: 'mezban_bills',
-  DAILY_COUNTER_PREFIX: 'mezban_bill_seq_',
-  LOW_STOCK_THRESHOLD: 'mezban_low_stock_threshold',
-  GST_ENABLED: 'mezban_gst_enabled',
-  GST_RATE: 'mezban_gst_rate',
-  GSTIN: 'mezban_restaurant_gstin'
-};
+const STORAGE_KEYS = KEYS;
 
 /**
  * Room Database Versioning:
@@ -31,7 +22,7 @@ const STORAGE_KEYS = {
  * across the entire MEZBAAN catalog.
  */
 export const ROOM_DB_VERSION = 8;
-export const DB_VERSION_KEY = 'mezban_room_db_version';
+export const DB_VERSION_KEY = KEYS.DB_VERSION;
 
 /**
  * Seeds MEZBAAN's official menu (categories + menu items).
@@ -46,9 +37,9 @@ export function seedMenu(_destructive: boolean = false): {
   categories: Category[];
   menuItems: MenuItem[];
 } {
-  localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
-  localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
-  localStorage.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
+  kv.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
+  kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
+  kv.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
 
   return {
     categories: INITIAL_CATEGORIES,
@@ -65,15 +56,15 @@ export function seedMenu(_destructive: boolean = false): {
  * - Bills and every other ledger are never touched here.
  */
 export function checkAndMigrateDatabase(): void {
-  const currentVersion = parseInt(localStorage.getItem(DB_VERSION_KEY) || '0', 10);
-  const storedCats = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
-  const storedItems = localStorage.getItem(STORAGE_KEYS.MENU_ITEMS);
+  const currentVersion = parseInt(kv.getItem(DB_VERSION_KEY) || '0', 10);
+  const storedCats = kv.getItem(STORAGE_KEYS.CATEGORIES);
+  const storedItems = kv.getItem(STORAGE_KEYS.MENU_ITEMS);
 
   if (storedCats === null) {
-    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
+    kv.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
   }
   if (storedItems === null) {
-    localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
+    kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
   }
 
   // Version 7 migration: Round all menu item prices to nearest whole ₹10
@@ -85,74 +76,66 @@ export function checkAndMigrateDatabase(): void {
           ...item,
           price: Math.round(item.price / 10) * 10
         }));
-        localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(updated));
+        kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(updated));
       } catch (err) {
         console.error('[Room DB] Error rounding stored menu prices:', err);
       }
     }
-    localStorage.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
+    kv.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
   }
 }
 
 export const DEFAULT_GST_RATE = 5.0;
 
 export function getGstEnabled(): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return true;
-  const saved = localStorage.getItem(STORAGE_KEYS.GST_ENABLED) ?? localStorage.getItem('mezban_apply_gst');
+  const saved = kv.getItem(STORAGE_KEYS.GST_ENABLED) ?? kv.getItem(KEYS.GST_ENABLED_LEGACY);
   if (saved === null) return true; // Default to GST enabled
   return saved === 'true';
 }
 
 export function saveGstEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  localStorage.setItem(STORAGE_KEYS.GST_ENABLED, enabled ? 'true' : 'false');
-  localStorage.setItem('mezban_apply_gst', enabled ? 'true' : 'false');
+  kv.setItem(STORAGE_KEYS.GST_ENABLED, enabled ? 'true' : 'false');
+  kv.setItem(KEYS.GST_ENABLED_LEGACY, enabled ? 'true' : 'false');
   window.dispatchEvent(new CustomEvent('mezban_gst_enabled_changed', { detail: { enabled } }));
 }
 
 export function getGstRate(): number {
-  if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_GST_RATE;
   const saved =
-    localStorage.getItem(STORAGE_KEYS.GST_RATE) ??
-    localStorage.getItem('mezban_gst_percentage') ??
-    localStorage.getItem('gst_percentage') ??
-    localStorage.getItem('gst_rate');
+    kv.getItem(STORAGE_KEYS.GST_RATE) ??
+    kv.getItem(KEYS.GST_RATE_LEGACY[0]) ??
+    kv.getItem(KEYS.GST_RATE_LEGACY[1]) ??
+    kv.getItem(KEYS.GST_RATE_LEGACY[2]);
   if (saved === null) return DEFAULT_GST_RATE;
   const num = parseFloat(saved);
   return isNaN(num) || num < 0 ? DEFAULT_GST_RATE : num;
 }
 
 export function saveGstRate(rate: number): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
   const clamped = Math.max(0, Math.min(100, Math.round(rate * 100) / 100));
-  localStorage.setItem(STORAGE_KEYS.GST_RATE, clamped.toString());
-  localStorage.setItem('mezban_gst_percentage', clamped.toString());
-  localStorage.setItem('gst_percentage', clamped.toString());
-  localStorage.setItem('gst_rate', clamped.toString());
+  kv.setItem(STORAGE_KEYS.GST_RATE, clamped.toString());
+  for (const legacyKey of KEYS.GST_RATE_LEGACY) kv.setItem(legacyKey, clamped.toString());
   window.dispatchEvent(new CustomEvent('mezban_gst_rate_changed', { detail: { rate: clamped } }));
 }
 
 export const DEFAULT_GSTIN = '07AAAAA0000A1Z5';
 
 export function getRestaurantGstin(): string {
-  if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_GSTIN;
-  const saved = localStorage.getItem(STORAGE_KEYS.GSTIN) ?? localStorage.getItem('mezban_gstin');
+  const saved = kv.getItem(STORAGE_KEYS.GSTIN) ?? kv.getItem(KEYS.GSTIN_LEGACY);
   return saved !== null ? saved : DEFAULT_GSTIN;
 }
 
 export function saveRestaurantGstin(gstin: string): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
   const trimmed = gstin.trim().toUpperCase();
-  localStorage.setItem(STORAGE_KEYS.GSTIN, trimmed);
-  localStorage.setItem('mezban_gstin', trimmed);
+  kv.setItem(STORAGE_KEYS.GSTIN, trimmed);
+  kv.setItem(KEYS.GSTIN_LEGACY, trimmed);
   window.dispatchEvent(new CustomEvent('mezban_gstin_changed', { detail: { gstin: trimmed } }));
 }
 
 export function getCategories(): Category[] {
   checkAndMigrateDatabase();
-  const data = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+  const data = kv.getItem(STORAGE_KEYS.CATEGORIES);
   if (!data) {
-    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
+    kv.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
     return INITIAL_CATEGORIES;
   }
   return JSON.parse(data);
@@ -160,9 +143,9 @@ export function getCategories(): Category[] {
 
 export function getMenuItems(): MenuItem[] {
   checkAndMigrateDatabase();
-  const data = localStorage.getItem(STORAGE_KEYS.MENU_ITEMS);
+  const data = kv.getItem(STORAGE_KEYS.MENU_ITEMS);
   if (!data) {
-    localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
+    kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
     return INITIAL_MENU_ITEMS;
   }
   const parsed: MenuItem[] = JSON.parse(data);
@@ -192,42 +175,42 @@ export function getMenuItems(): MenuItem[] {
 }
 
 export function saveMenuItems(items: MenuItem[]): void {
-  localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(items));
+  kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(items));
 }
 
 export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
 export function getLowStockThreshold(): number {
-  const val = localStorage.getItem(STORAGE_KEYS.LOW_STOCK_THRESHOLD);
+  const val = kv.getItem(STORAGE_KEYS.LOW_STOCK_THRESHOLD);
   if (!val) return DEFAULT_LOW_STOCK_THRESHOLD;
   const num = parseInt(val, 10);
   return isNaN(num) || num < 1 ? DEFAULT_LOW_STOCK_THRESHOLD : num;
 }
 
 export function saveLowStockThreshold(threshold: number): void {
-  localStorage.setItem(STORAGE_KEYS.LOW_STOCK_THRESHOLD, threshold.toString());
+  kv.setItem(STORAGE_KEYS.LOW_STOCK_THRESHOLD, threshold.toString());
 }
 
 export function getStaffList(): Staff[] {
-  const data = localStorage.getItem(STORAGE_KEYS.STAFF);
+  const data = kv.getItem(STORAGE_KEYS.STAFF);
   if (!data) {
-    localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(INITIAL_STAFF));
+    kv.setItem(STORAGE_KEYS.STAFF, JSON.stringify(INITIAL_STAFF));
     return INITIAL_STAFF;
   }
   return JSON.parse(data);
 }
 
 export function saveStaffList(staff: Staff[]): void {
-  localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(staff));
+  kv.setItem(STORAGE_KEYS.STAFF, JSON.stringify(staff));
 }
 
 export function getCurrentStaffId(): number {
-  const data = localStorage.getItem(STORAGE_KEYS.CURRENT_STAFF_ID);
+  const data = kv.getItem(STORAGE_KEYS.CURRENT_STAFF_ID);
   return data ? parseInt(data, 10) : 1;
 }
 
 export function saveCurrentStaffId(id: number): void {
-  localStorage.setItem(STORAGE_KEYS.CURRENT_STAFF_ID, id.toString());
+  kv.setItem(STORAGE_KEYS.CURRENT_STAFF_ID, id.toString());
 }
 
 export function generateSampleWeeklyBills(): BillWithItems[] {
@@ -390,21 +373,84 @@ export function deleteBillRecord(billNumberOrId: string): BillWithItems[] {
     const b = entry.bill ? entry.bill : (entry as any);
     return String(b.billNumber || "") !== target && String(b.id || "") !== target;
   });
-  localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(updated));
+  kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(updated));
   window.dispatchEvent(new CustomEvent("mezbaan-bills-updated", { detail: updated }));
   return updated;
 }
 
+/**
+ * Records a customer khata payment (JAMA) as a sales bill, so the money
+ * received shows in Sales. Moved unchanged from SalesScreen, except the
+ * random KHT number is now re-drawn if it already exists: bills are
+ * de-duplicated by number, so a repeat would have hidden one of them.
+ */
+export function createKhataRecoveryBill(
+  customerName: string,
+  amount: number,
+  paymentMode: PaymentMode,
+  dateStr?: string
+): BillWithItems[] {
+  const billsList = getBills();
+  const dObj = dateStr ? new Date(`${dateStr}T${new Date().toTimeString().slice(0, 8)}`) : new Date();
+  const ts = isNaN(dObj.getTime()) ? Date.now() : dObj.getTime();
+  const ymd = dateStr ? dateStr.replace(/-/g, '') : formatDateForBillId();
+  const existing = new Set(billsList.map((b) => b.bill.billNumber));
+  let billNumber = '';
+  for (let attempt = 0; attempt < 50 && (!billNumber || existing.has(billNumber)); attempt++) {
+    billNumber = `KHT-${ymd}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+  }
+  for (let n = 1; existing.has(billNumber); n++) {
+    billNumber = `KHT-${ymd}-${Date.now()}-${n}`;
+  }
+  const kId = Date.now();
+  const khataBill: BillWithItems = {
+    bill: {
+      id: kId,
+      billNumber,
+      timestamp: ts,
+      customerName,
+      subtotal: amount,
+      discountAmount: 0,
+      taxRate: 0,
+      taxAmount: 0,
+      totalAmount: amount,
+      paymentMode,
+      cashReceived: paymentMode === 'CASH' ? amount : null,
+      changeGiven: paymentMode === 'CASH' ? 0 : null,
+      staffName: 'Admin',
+      itemCount: 1,
+      gstin: ''
+    },
+    items: [
+      {
+        id: kId + 1,
+        billId: kId,
+        itemId: 99999,
+        itemName: `Khata Recovery (${customerName})`,
+        unitPrice: amount,
+        quantity: 1,
+        lineTotal: amount
+      }
+    ]
+  };
+  billsList.unshift(khataBill);
+  kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(billsList));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('mezbaan-bills-updated', { detail: billsList }));
+  }
+  return billsList;
+}
+
 export function getBills(): BillWithItems[] {
   try {
-    const data = localStorage.getItem(STORAGE_KEYS.BILLS);
+    const data = kv.getItem(STORAGE_KEYS.BILLS);
     if (!data) {
       return [];
     }
     const parsed = JSON.parse(data);
     return deduplicateBills(parsed);
   } catch (e) {
-    console.error("Failed to load bills from localStorage", e);
+    console.error("Failed to load bills from storage", e);
     return [];
   }
 }
@@ -412,7 +458,7 @@ export function getBills(): BillWithItems[] {
 export function generateNextBillNumber(): string {
   const today = formatDateForBillId();
   const key = `${STORAGE_KEYS.DAILY_COUNTER_PREFIX}${today}`;
-  const storedCount = parseInt(localStorage.getItem(key) || '0', 10) || 0;
+  const storedCount = parseInt(kv.getItem(key) || '0', 10) || 0;
   const prefix = `MZB-${today}-`;
   let maxExisting = 0;
   for (const entry of getBills()) {
@@ -423,7 +469,7 @@ export function generateNextBillNumber(): string {
     }
   }
   const nextCount = Math.max(storedCount, maxExisting) + 1;
-  localStorage.setItem(key, nextCount.toString());
+  kv.setItem(key, nextCount.toString());
   return `${prefix}${nextCount.toString().padStart(4, '0')}`;
 }
 
@@ -475,7 +521,7 @@ export function createBillTransaction(
 
   const allBills = getBills();
   allBills.unshift({ bill, items: billItems });
-  localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(allBills));
+  kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(allBills));
 
   return {
     billNumber,
@@ -508,22 +554,22 @@ export function createBillTransaction(
  * and Sheet backups share one format.
  */
 const BACKUP_DATA_KEYS: Record<string, { key: string; kind: 'array' | 'object' | 'string' }> = {
-  purchaseCatalog: { key: 'mezbaan_purchase_catalog_v1', kind: 'array' },
-  purchaseLedger: { key: 'mezbaan_daily_purchase_ledger_v1', kind: 'object' },
-  customerKhata: { key: 'mezbaan_customer_khata_tx', kind: 'array' },
-  staffKhata: { key: 'mezbaan_staff_khata_entries', kind: 'array' },
-  itemRecipes: { key: 'mezbaan_item_recipes_v1', kind: 'object' },
-  recipeRawUnits: { key: 'mezbaan_recipe_raw_units_v1', kind: 'array' },
-  salaryPayments: { key: 'mezbaan_staff_salary_payments', kind: 'array' },
-  attendance: { key: 'mezbaan_staff_attendance', kind: 'object' },
-  profitOverheadByMonth: { key: 'mezbaan_profit_overhead_by_month_v1', kind: 'object' },
-  profitOverheadLegacy: { key: 'mezbaan_profit_overhead_v1', kind: 'string' }
+  purchaseCatalog: { key: KEYS.PURCHASE_CATALOG, kind: 'array' },
+  purchaseLedger: { key: KEYS.PURCHASE_LEDGER, kind: 'object' },
+  customerKhata: { key: KEYS.CUSTOMER_KHATA, kind: 'array' },
+  staffKhata: { key: KEYS.STAFF_KHATA, kind: 'array' },
+  itemRecipes: { key: KEYS.ITEM_RECIPES, kind: 'object' },
+  recipeRawUnits: { key: KEYS.RECIPE_RAW_UNITS, kind: 'array' },
+  salaryPayments: { key: KEYS.SALARY_PAYMENTS, kind: 'array' },
+  attendance: { key: KEYS.ATTENDANCE, kind: 'object' },
+  profitOverheadByMonth: { key: KEYS.OVERHEAD_BY_MONTH, kind: 'object' },
+  profitOverheadLegacy: { key: KEYS.OVERHEAD_LEGACY, kind: 'string' }
 };
 
 export const BACKUP_FORMAT_VERSION = 2;
 
 function readStoredValue(key: string, kind: 'array' | 'object' | 'string'): unknown {
-  const raw = localStorage.getItem(key);
+  const raw = kv.getItem(key);
   if (raw === null) return undefined;
   if (kind === 'string') return raw;
   try {
@@ -639,21 +685,21 @@ export function importAppDataJSON(jsonStr: string): boolean {
     if (typeof data.gstEnabled !== 'boolean') return fail('"gstEnabled" must be true/false');
     const v = data.gstEnabled ? 'true' : 'false';
     plan.set(STORAGE_KEYS.GST_ENABLED, v);
-    plan.set('mezban_apply_gst', v);
+    plan.set(KEYS.GST_ENABLED_LEGACY, v);
   }
   let restoredGstRate: number | undefined;
   if (data.gstRate !== undefined) {
     if (typeof data.gstRate !== 'number' || !isFinite(data.gstRate)) return fail('"gstRate" must be a number');
     restoredGstRate = Math.max(0, Math.min(100, Math.round(data.gstRate * 100) / 100));
     const v = restoredGstRate.toString();
-    for (const k of [STORAGE_KEYS.GST_RATE, 'mezban_gst_percentage', 'gst_percentage', 'gst_rate']) plan.set(k, v);
+    for (const k of [STORAGE_KEYS.GST_RATE, ...KEYS.GST_RATE_LEGACY]) plan.set(k, v);
   }
   let restoredGstin: string | undefined;
   if (data.gstin !== undefined) {
     if (typeof data.gstin !== 'string') return fail('"gstin" must be text');
     restoredGstin = data.gstin.trim().toUpperCase();
     plan.set(STORAGE_KEYS.GSTIN, restoredGstin);
-    plan.set('mezban_gstin', restoredGstin);
+    plan.set(KEYS.GSTIN_LEGACY, restoredGstin);
   }
   if (data.lowStockThreshold !== undefined) {
     const n = data.lowStockThreshold;
@@ -705,15 +751,15 @@ export function importAppDataJSON(jsonStr: string): boolean {
 
   // 2. Snapshot current values, then write. Roll back on any failure.
   const snapshot = new Map<string, string | null>();
-  for (const key of plan.keys()) snapshot.set(key, localStorage.getItem(key));
+  for (const key of plan.keys()) snapshot.set(key, kv.getItem(key));
   try {
-    for (const [key, value] of plan) localStorage.setItem(key, value);
+    for (const [key, value] of plan) kv.setItem(key, value);
   } catch (e) {
     console.error('Restore failed while writing; rolling back all changes', e);
     for (const [key, previous] of snapshot) {
       try {
-        if (previous === null) localStorage.removeItem(key);
-        else localStorage.setItem(key, previous);
+        if (previous === null) kv.removeItem(key);
+        else kv.setItem(key, previous);
       } catch (rollbackErr) {
         console.error(`Rollback failed for ${key}`, rollbackErr);
       }

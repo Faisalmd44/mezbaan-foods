@@ -1,9 +1,11 @@
 // Read-only loaders for the data the profit calculation needs.
 // Kept separate from profit.ts so the calculation itself stays pure.
-import type { MenuNameRef, SalaryPaymentRecord } from './profit';
+import type { MenuNameRef } from './profit';
+import { readJson } from '../data/persistence';
+import { KEYS } from '../data/keys';
 
-const SALARY_PAYMENTS_KEY = 'mezbaan_staff_salary_payments';
-const OVERHEAD_BY_MONTH_KEY = 'mezbaan_profit_overhead_by_month_v1';
+export { loadSalaryPayments } from '../data/payroll';
+export { loadOverheadByMonth } from '../data/overhead';
 
 /**
  * Menu lists for recipe name matching, in priority order.
@@ -13,39 +15,9 @@ const OVERHEAD_BY_MONTH_KEY = 'mezbaan_profit_overhead_by_month_v1';
  */
 export function loadMenuNameSources(): MenuNameRef[][] {
   const sources: MenuNameRef[][] = [];
-  for (const key of ['mezban_menu_items', 'mezbaan_menu_items', 'mezbaan_menu_items_v1']) {
-    try {
-      const parsed = JSON.parse(localStorage.getItem(key) || '[]');
-      if (Array.isArray(parsed)) sources.push(parsed);
-    } catch {
-      // ignore unreadable copies
-    }
+  for (const key of [KEYS.MENU_ITEMS, ...KEYS.MENU_ITEMS_OLD_COPIES]) {
+    const parsed = readJson<unknown>(key, []);
+    if (Array.isArray(parsed)) sources.push(parsed as MenuNameRef[]);
   }
   return sources;
-}
-
-export function loadSalaryPayments(): SalaryPaymentRecord[] {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(SALARY_PAYMENTS_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function loadOverheadByMonth(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(OVERHEAD_BY_MONTH_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-    }
-    // Same legacy fallback the Sales screen uses.
-    const legacy = localStorage.getItem('mezbaan_profit_overhead_v1');
-    const now = new Date();
-    const curKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    return legacy && parseFloat(legacy) > 0 ? { [curKey]: legacy } : {};
-  } catch {
-    return {};
-  }
 }

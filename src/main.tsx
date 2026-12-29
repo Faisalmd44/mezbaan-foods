@@ -1,4 +1,6 @@
-if (localStorage.getItem('mezbaan_dark_mode') === 'true') {
+import { getDarkMode } from './data/devicePrefs';
+
+if (getDarkMode()) {
   document.documentElement.classList.add('dark');
 }
 import React from 'react'

@@ -1,3 +1,4 @@
+import { getPrinterPref, setPrinterPref } from '../data/devicePrefs';
 import { ReceiptData, PaperWidth } from '../types';
 import { formatPrice, formatDateTime } from './format';
 import { ESCPOS_LOGO_58, ESCPOS_LOGO_80 } from './thermalLogo';
@@ -20,11 +21,6 @@ export interface PrinterServiceState {
   defaultPaperWidth: PaperWidth;
 }
 
-const STORAGE_KEYS = {
-  ACTIVE_PRINTER_ID: 'mezbaan_active_printer_id',
-  AUTO_PRINT: 'mezbaan_auto_print_order',
-  DEFAULT_WIDTH: 'mezbaan_default_paper_width'
-};
 
 function getPlugin(): any {
   if (isBluetoothPluginAvailable()) {
@@ -46,10 +42,10 @@ class BluetoothPrinterService {
 
   private loadState() {
     try {
-      const autoPrint = localStorage.getItem(STORAGE_KEYS.AUTO_PRINT);
+      const autoPrint = getPrinterPref('AUTO_PRINT');
       this.autoPrintOnOrder = autoPrint === 'true';
 
-      const width = localStorage.getItem(STORAGE_KEYS.DEFAULT_WIDTH) as PaperWidth;
+      const width = getPrinterPref('DEFAULT_PAPER_WIDTH') as PaperWidth;
       if (width === 'MM58' || width === 'MM80') {
         this.defaultPaperWidth = width;
       }
@@ -135,7 +131,7 @@ class BluetoothPrinterService {
     }));
 
     // Check if currently connected printer is still in the list
-    const activeId = localStorage.getItem(STORAGE_KEYS.ACTIVE_PRINTER_ID);
+    const activeId = getPrinterPref('ACTIVE_PRINTER_ID');
     if (activeId) {
       const found = this.savedPrinters.find(p => p.id === activeId);
       if (found) {
@@ -162,7 +158,7 @@ class BluetoothPrinterService {
           isConnected: p.address === address
         }));
         this.activePrinter = { ...printer, isConnected: true, lastConnected: Date.now() };
-        localStorage.setItem(STORAGE_KEYS.ACTIVE_PRINTER_ID, printer.id);
+        setPrinterPref('ACTIVE_PRINTER_ID', printer.id);
         this.notify();
       }
       return { success: true, message: res.message };
@@ -189,14 +185,14 @@ class BluetoothPrinterService {
     const found = this.savedPrinters.find(p => p.id === printerId);
     if (found) {
       this.activePrinter = { ...found, lastConnected: Date.now() };
-      localStorage.setItem(STORAGE_KEYS.ACTIVE_PRINTER_ID, printerId);
+      setPrinterPref('ACTIVE_PRINTER_ID', printerId);
       this.notify();
     }
   }
 
   public setPaperWidth(width: PaperWidth): void {
     this.defaultPaperWidth = width;
-    localStorage.setItem(STORAGE_KEYS.DEFAULT_WIDTH, width);
+    setPrinterPref('DEFAULT_PAPER_WIDTH', width);
     if (this.activePrinter) {
       this.activePrinter.paperWidth = width;
       this.savedPrinters = this.savedPrinters.map(p =>
@@ -208,7 +204,7 @@ class BluetoothPrinterService {
 
   public setAutoPrint(enabled: boolean): void {
     this.autoPrintOnOrder = enabled;
-    localStorage.setItem(STORAGE_KEYS.AUTO_PRINT, enabled.toString());
+    setPrinterPref('AUTO_PRINT', enabled.toString());
     this.notify();
   }
 
