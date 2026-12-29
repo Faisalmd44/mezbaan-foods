@@ -6,8 +6,12 @@ The owner lifted the Master Version UI lock at the start of Phase 6. Screens
 may now be redesigned, under these rules.
 
 ### How the redesign is done
-- One screen per PR, in this order: Billing + Home Dashboard, Sales (refunds,
-  expenses, closing), Khata, Purchase & Stock, Staff, Settings & Audit Log.
+- One screen per PR. Done (6a–6g): design system, Billing + Home Dashboard,
+  Sales (refunds, expenses, closing), Khata, Purchase & Stock, Staff,
+  Settings & Audit Log.
+- Still in the older look (redesign only when the owner asks): Menu
+  management, the receipt popup and printer manager, the AI assistant, and
+  the PIN lock screen.
 - A redesign changes how a screen looks, never what it does. Every existing
   feature, button, permission check and data flow must still work.
 - No new npm dependencies. Use what is already in `package.json`.
@@ -17,7 +21,10 @@ may now be redesigned, under these rules.
 
 ### Design system (`src/ui`, tokens in `src/index.css` and `src/ui/tokens.ts`)
 - Build screens from the kit: `Button`, `Card`/`CardButton`/`CardHeader`,
-  `Input`, `Badge`, `Modal`, `EmptyState` (import from `src/ui`).
+  `Input`, `Badge`, `Chip`, `Switch`, `Modal`, `EmptyState` (import from
+  `src/ui`). Native `<select>` uses `inputClass()`.
+- Sheets (`Modal`) sit above old popups (z-50) and below the PIN screens
+  (z-60/70); a test checks this.
 - Colours come from tokens only: `bg-canvas`, `bg-surface`, `bg-surface-2`,
   `border-line`, `text-ink`, `text-muted`, `text-faint`, `brand`,
   `bg-brand-fill` (filled buttons), `text-brand-text`, `bg-brand-soft`, and
