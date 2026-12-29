@@ -1,11 +1,16 @@
-import React, { useState, useMemo } from 'react';
-import { BillWithItems, MenuItem, Staff } from '../types';
+import React, { useState, useMemo, useRef } from 'react';
+import { BillWithItems, MenuItem, Staff, CartLine, PaymentMode, ReceiptData } from '../types';
 import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadStaffKhata } from '../utils/staffKhata';
 import { loadItemRecipes, calculateRecipeCost } from '../utils/recipeCosting';
 import { formatPrice } from '../utils/format';
 import { parseBillCommand, ParsedBillDraft } from '../utils/aiBillParser';
-import { createBillTransaction } from '../data/storage';
+import { getGstEnabled, getGstRate } from '../data/storage';
+import { addCustomerKhataTx } from '../utils/customerKhata';
+import { computeProfit, makePeriod } from '../finance/profit';
+import { loadMenuNameSources, loadOverheadByMonth, loadSalaryPayments } from '../finance/sources';
+import { computeBillTotals, BillTotals } from '../finance/billTotals';
+import { sumRupees } from '../finance/money';
 import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
 
 interface AiAssistantModalProps {
@@ -14,8 +19,25 @@ interface AiAssistantModalProps {
   bills: BillWithItems[];
   menuItems: MenuItem[];
   staffList: Staff[];
+  currentStaffName?: string;
+  /** App's order handler (same one POS uses). */
+  createOrderTransaction: (
+    subtotal: number,
+    taxRate: number,
+    taxAmount: number,
+    discountAmount: number,
+    totalAmount: number,
+    paymentMode: PaymentMode,
+    cashReceived: number | null,
+    changeGiven: number | null,
+    staffName: string,
+    cartLines: CartLine[],
+    customerName?: string
+  ) => ReceiptData;
   onBillCreated?: () => void;
 }
+
+type PendingDraft = ParsedBillDraft & { totals: BillTotals };
 
 interface ChatMessage {
   id: string;
@@ -47,10 +69,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   bills,
   menuItems,
   staffList,
+  currentStaffName,
+  createOrderTransaction,
   onBillCreated
 }) => {
   const [query, setQuery] = useState('');
-  const [pendingDraft, setPendingDraft] = useState<ParsedBillDraft | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<PendingDraft | null>(null);
+  const savingRef = useRef(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -66,49 +91,29 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     const prevMonth = getPrevMonthKey(curMonth);
 
     const recipes = loadItemRecipes();
-    const purchaseLedger = loadPurchaseLedger();
-    const staffKhata = loadStaffKhata();
-
-    let salaryPayments: Array<{ staffId: number; month: string; netPaid: number }> = [];
-    try {
-      const raw = localStorage.getItem('mezbaan_staff_salary_payments');
-      if (raw) salaryPayments = JSON.parse(raw);
-    } catch {
-      salaryPayments = [];
-    }
 
     // Current & Previous month bills
     const safeBills = Array.isArray(bills) ? bills : [];
     const safeMenu = Array.isArray(menuItems) ? menuItems : [];
     const safeStaff = Array.isArray(staffList) ? staffList : [];
-    const safeKhata = Array.isArray(staffKhata) ? staffKhata : [];
-    const safeSalPay = Array.isArray(salaryPayments) ? salaryPayments : [];
     const curBills = safeBills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === curMonth);
     const prevBills = safeBills.filter((b) => b?.bill && getMonthKey(b.bill.timestamp) === prevMonth);
 
-    const curSales = curBills.reduce((s, b) => s + (Number(b.bill.totalAmount) || 0), 0);
-    const prevSales = prevBills.reduce((s, b) => s + (Number(b.bill.totalAmount) || 0), 0);
+    const curSales = sumRupees(curBills.map((b) => b.bill.totalAmount));
+    const prevSales = sumRupees(prevBills.map((b) => b.bill.totalAmount));
 
-    // Purchase expense for curMonth
-    let curPurchase = 0;
-    for (const [dateStr, dayEntries] of Object.entries(purchaseLedger)) {
-      if (!dateStr.startsWith(curMonth)) continue;
-      for (const entry of Object.values(dayEntries || {})) {
-        curPurchase += (Number(entry.qty) || 0) * (Number(entry.rate) || 0);
-      }
-    }
+    // Same calculation as the Sales screen "Month" profit card (src/finance/profit.ts).
+    const monthProfit = computeProfit({
+      bills: curBills,
+      period: makePeriod({ filter: 'month', now }),
+      recipes,
+      menuSources: [safeMenu, ...loadMenuNameSources()],
+      staffKhata: loadStaffKhata(),
+      salaryPayments: loadSalaryPayments(),
+      overheadByMonth: loadOverheadByMonth(),
+      purchaseLedger: loadPurchaseLedger()
+    });
 
-    // Staff Khata + Salary paid for curMonth
-    const curStaffKhata = safeKhata
-      .filter((k) => k.dateStr && k.dateStr.startsWith(curMonth))
-      .reduce((s, k) => s + (Number(k.amount) || 0), 0);
-
-    const curSalaryPaid = safeSalPay
-      .filter((p) => p.month === curMonth)
-      .reduce((s, p) => s + (Number(p.netPaid) || 0), 0);
-
-    // Estimated COGS if purchase ledger is empty
-    let estimatedRecipeCogs = 0;
     const itemStats: Record<
       string,
       {
@@ -155,9 +160,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         }
         itemStats[key].curQty += Number(it.quantity) || 0;
         itemStats[key].curRev += Number(it.lineTotal) || 0;
-        if (itemStats[key].hasRecipe) {
-          estimatedRecipeCogs += itemStats[key].makingCost * (Number(it.quantity) || 0);
-        }
       }
     }
 
@@ -181,9 +183,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       }
     }
 
-    const materialCostUsed = curPurchase > 0 ? curPurchase : estimatedRecipeCogs;
-    const totalExpenses = materialCostUsed + curSalaryPaid + curStaffKhata;
-    const netProfit = curSales - totalExpenses;
 
     return {
       curMonth,
@@ -192,13 +191,15 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       prevSales,
       curBillsCount: curBills.length,
       prevBillsCount: prevBills.length,
-      curPurchase,
-      estimatedRecipeCogs,
-      materialCostUsed,
-      curStaffKhata,
-      curSalaryPaid,
-      netProfit,
-      partnerShare5: netProfit > 0 ? Math.round(netProfit * 0.05 * 100) / 100 : 0,
+      curPurchase: monthProfit.purchaseLedgerTotal,
+      curTax: monthProfit.sales.taxCollected,
+      curRevenueExTax: monthProfit.revenue,
+      recipeCost: monthProfit.recipeMakingCost,
+      staffExpense: monthProfit.staffExpense,
+      overhead: monthProfit.overhead,
+      netProfit: monthProfit.netProfit,
+      partnerShare5: monthProfit.partnerShare5,
+      ownerShare95: monthProfit.ownerShare95,
       itemStats: Object.values(itemStats),
       staffCount: safeStaff.length
     };
@@ -211,12 +212,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         curBillsCount: 0,
         prevBillsCount: 0,
         curPurchase: 0,
-        estimatedRecipeCogs: 0,
-        materialCostUsed: 0,
-        curStaffKhata: 0,
-        curSalaryPaid: 0,
+        curTax: 0,
+        curRevenueExTax: 0,
+        recipeCost: 0,
+        staffExpense: 0,
+        overhead: 0,
         netProfit: 0,
         partnerShare5: 0,
+        ownerShare95: 0,
         itemStats: [],
         staffCount: 0
       };
@@ -224,45 +227,48 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   }, [bills, menuItems, staffList]);
 
   const handleConfirmDraft = () => {
-    if (!pendingDraft) return;
+    if (!pendingDraft || savingRef.current) return;
+    savingRef.current = true; // blocks a double tap from saving twice
+    const draft = pendingDraft;
     try {
-      const cartLines = pendingDraft.lines.map((l) => ({
-        menuItem: l.menuItem,
-        quantity: l.qty
-      }));
-      const mode = pendingDraft.paymentMode === 'KHATA' ? 'CASH' : pendingDraft.paymentMode;
-      const defaultStaff = staffList[0] || { id: 1, name: 'Admin', pin: '0000', role: 'ADMIN' as const };
-      const subtotal = pendingDraft.total;
-      createBillTransaction(
-        subtotal,
-        0,
-        0,
-        0,
-        subtotal,
-        mode as any,
-        mode === 'CASH' ? subtotal : null,
-        mode === 'CASH' ? 0 : null,
-        defaultStaff.name,
-        cartLines as any,
-        pendingDraft.customerName === 'Walk-in' ? undefined : pendingDraft.customerName
-      );
+      const { totals } = draft;
+      const itemsSummary = draft.lines.map((l) => `${l.menuItem.name} x${l.qty}`).join(', ');
+      const hasName = draft.customerName && draft.customerName !== 'Walk-in';
 
-      // If KHATA mode, also append a customer khata debit record
-      if (pendingDraft.paymentMode === 'KHATA') {
-        try {
-          const raw = localStorage.getItem('mezbaan_customer_khata_tx');
-          const list = raw ? JSON.parse(raw) : [];
-          list.unshift({
-            id: `ai-${Date.now()}`,
-            customerName: pendingDraft.customerName === 'Walk-in' ? 'Customer' : pendingDraft.customerName,
-            amount: pendingDraft.total,
-            type: 'DEBIT',
-            note: pendingDraft.lines.map((l) => `${l.menuItem.name} x${l.qty}`).join(', '),
-            date: new Date().toISOString().slice(0, 10),
-            createdAt: Date.now()
-          });
-          localStorage.setItem('mezbaan_customer_khata_tx', JSON.stringify(list));
-        } catch {}
+      if (draft.paymentMode === 'KHATA') {
+        // Same as POS "Customer Khata": an UDHAAR entry, no cash bill.
+        if (!hasName) {
+          setMessages((prev) => [
+            ...prev,
+            { id: `ask-${Date.now()}`, sender: 'AI', text: '❓ Khata ke liye customer ka naam batayein, jaise: "Rahman ke khata mein 2 zinger burger".' }
+          ]);
+          setPendingDraft(null);
+          return;
+        }
+        addCustomerKhataTx(draft.customerName, 'UDHAAR', totals.total, itemsSummary);
+      } else {
+        const cartLines: CartLine[] = draft.lines.map((l) => ({
+          itemId: l.menuItem.id,
+          name: l.menuItem.name,
+          unitPrice: l.unitPrice,
+          quantity: l.qty,
+          isVeg: l.menuItem.isVeg,
+          lineTotal: l.lineTotal
+        }));
+        // Same path as POS checkout: saves the bill, deducts stock, syncs to Google Sheet.
+        createOrderTransaction(
+          totals.subtotal,
+          totals.taxRate,
+          totals.taxAmount,
+          totals.discountAmount,
+          totals.total,
+          draft.paymentMode,
+          draft.paymentMode === 'CASH' ? totals.total : null,
+          draft.paymentMode === 'CASH' ? 0 : null,
+          currentStaffName || staffList[0]?.name || 'Admin',
+          cartLines,
+          hasName ? draft.customerName : undefined
+        );
       }
 
       setMessages((prev) => [
@@ -270,7 +276,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         {
           id: `saved-${Date.now()}`,
           sender: 'AI',
-          text: `✅ Bill saved! ${pendingDraft.customerName} — ₹${formatPrice(pendingDraft.total)} (${pendingDraft.paymentMode})${pendingDraft.paymentMode === 'KHATA' ? ' • Customer Khata mein bhi add ho gaya!' : ' • Sales tab mein add ho gaya!'}`
+          text: `✅ Bill saved! ${draft.customerName} — ₹${formatPrice(totals.total)} (${draft.paymentMode})${draft.paymentMode === 'KHATA' ? ' • Customer Khata mein add ho gaya!' : ' • Sales tab mein add ho gaya!'}`
         }
       ]);
       setPendingDraft(null);
@@ -284,12 +290,20 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           text: `❌ Bill save nahi ho paya: ${err?.message || 'Unknown error'}`
         }
       ]);
+    } finally {
+      savingRef.current = false;
     }
   };
 
   const generateAnswer = (rawQ: string): string => {
-    const draft = parseBillCommand(rawQ, menuItems);
-    if (draft) {
+    const parsed = parseBillCommand(rawQ, menuItems);
+    if (parsed) {
+      const totals = computeBillTotals({
+        lineTotals: parsed.lines.map((l) => l.lineTotal),
+        gstEnabled: getGstEnabled(),
+        gstRate: getGstRate()
+      });
+      const draft: PendingDraft = { ...parsed, total: totals.total, totals };
       setPendingDraft(draft);
       return `🧾 Bill Draft ready hai (${draft.customerName} • ${draft.paymentMode}). Neeche check karke Confirm & Save dabayein!`;
     }
@@ -297,18 +311,17 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
     // 1. Profit query
     if (q.includes('profit') || q.includes('munafa') || q.includes('bachat') || q.includes('kamai')) {
-      const matLabel =
-        analytics.curPurchase > 0
-          ? `Raw Material Purchase: ₹${formatPrice(analytics.curPurchase)}`
-          : `Est. Recipe Making Cost: ₹${formatPrice(analytics.estimatedRecipeCogs)}`;
       return [
         `📊 ${analytics.curMonth} Profit Summary:`,
         `• Total Sales (${analytics.curBillsCount} bills): ₹${formatPrice(analytics.curSales)}`,
-        `• ${matLabel}`,
-        `• Staff Salary & Food/Adv: ₹${formatPrice(analytics.curSalaryPaid + analytics.curStaffKhata)}`,
+        `• GST Collected (not profit): ₹${formatPrice(analytics.curTax)}`,
+        `• Recipe Making Cost: ₹${formatPrice(analytics.recipeCost)}`,
+        `• Staff Salary & Food/Adv: ₹${formatPrice(analytics.staffExpense)}`,
+        ...(analytics.overhead > 0 ? [`• Fixed Expense: ₹${formatPrice(analytics.overhead)}`] : []),
         `✅ Net Profit: ₹${formatPrice(analytics.netProfit)} (${
-          analytics.curSales > 0 ? Math.round((analytics.netProfit / analytics.curSales) * 100) : 0
-        }% net margin)`
+          analytics.curRevenueExTax > 0 ? Math.round((analytics.netProfit / analytics.curRevenueExTax) * 100) : 0
+        }% net margin)`,
+        `(Purchases this month: ₹${formatPrice(analytics.curPurchase)} — reference only, food cost is counted via recipes)`
       ].join('\n');
     }
 
@@ -401,7 +414,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     return [
       `📌 Mezbaan Live Snapshot (${analytics.curMonth}):`,
       `• Sales: ₹${formatPrice(analytics.curSales)} (${analytics.curBillsCount} bills)`,
-      `• Net Profit: ₹${formatPrice(analytics.netProfit)}\n• Partner Share (5%): ₹${formatPrice(analytics.partnerShare5)} (Owner 95%: ₹${formatPrice(Math.max(0, analytics.netProfit - analytics.partnerShare5))})`,
+      `• Net Profit: ₹${formatPrice(analytics.netProfit)}\n• Partner Share (5%): ₹${formatPrice(analytics.partnerShare5)} (Owner 95%: ₹${formatPrice(analytics.ownerShare95)})`,
       `• Active Staff: ${analytics.staffCount}`,
       'Aap pooch sakte hain: "Is month kitna profit hua?", "Sabse profitable item kaunsa hai?", "Pichhle month se sales kyun kam hui?", ya "Kis item ka price badhana chahiye?"'
     ].join('\n');
