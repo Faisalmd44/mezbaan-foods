@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from './cn';
-import { FOCUS_RING, modalPanelClass, type ModalSize } from './styles';
+import { FOCUS_RING, MODAL_LAYER, modalPanelClass, type ModalSize } from './styles';
 
 export interface ModalProps {
   open: boolean;
@@ -64,6 +64,9 @@ export function Modal({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (openStack[openStack.length - 1] !== token || !panel) return;
+      // A PIN dialog (or other layer) on top has focus: leave its keys alone.
+      const active = document.activeElement;
+      if (active && active !== document.body && !panel.contains(active)) return;
       if (e.key === 'Escape') {
         if (dismissibleRef.current) {
           e.stopPropagation();
@@ -80,7 +83,6 @@ export function Modal({
       }
       const first = items[0];
       const last = items[items.length - 1];
-      const active = document.activeElement;
       if (e.shiftKey && (active === first || active === panel)) {
         e.preventDefault();
         last.focus();
@@ -103,7 +105,7 @@ export function Modal({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4">
+    <div className={cn('fixed inset-0 flex items-end justify-center sm:items-center sm:p-4', MODAL_LAYER)}>
       <div
         aria-hidden="true"
         className="ui-overlay absolute inset-0 bg-overlay"

@@ -130,6 +130,13 @@ export function badgeClass(opts: { tone?: BadgeTone; size?: BadgeSize } = {}): s
 
 // ---------------------------------------------------------------- Modal
 
+/**
+ * Above older screens' popups (z-50, e.g. the receipt) but BELOW the PIN
+ * lock screen (z-60) and the PIN approval dialog (z-70): a sheet that asks
+ * for an Admin PIN (sale after closing, refund) must not cover that dialog.
+ */
+export const MODAL_LAYER = 'z-[55]';
+
 export type ModalSize = 'sm' | 'md' | 'lg';
 
 export const MODAL_SIZES: Record<ModalSize, string> = {

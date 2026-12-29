@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { THEMES, TOUCH_MIN_PX, cssVarName, type ThemeColors, type ThemeName } from '../src/ui/tokens';
-import { BUTTON_SIZES, BADGE_TONES, buttonClass, badgeClass, inputClass, cardClass, modalPanelClass, chipClass, SWITCH_HIT } from '../src/ui/styles';
+import { BUTTON_SIZES, BADGE_TONES, buttonClass, badgeClass, inputClass, cardClass, modalPanelClass, chipClass, SWITCH_HIT, MODAL_LAYER } from '../src/ui/styles';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
@@ -149,6 +149,10 @@ const KIT_FILES = [
   'src/components/Navigation.tsx',
   'src/components/HomeScreen.tsx',
   'src/components/PosScreen.tsx',
+  'src/components/SalesOverview.tsx',
+  'src/components/CloseDayCard.tsx',
+  'src/components/ExpensesPanel.tsx',
+  'src/components/RefundModal.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
@@ -184,4 +188,16 @@ test('the Phase 0-5 UI lock is lifted in AGENTS.md and the design rules are writ
   assert.match(agents, /tabular-nums/);
   assert.match(agents, /44px/);
   assert.match(agents, /No new npm dependencies/);
+});
+
+test('kit sheets sit above old popups (receipt) but below the PIN screens, so a PIN request is never hidden', () => {
+  const z = (cls: string) => Number(/z-\[(\d+)\]/.exec(cls)?.[1] ?? /z-(\d+)/.exec(cls)?.[1] ?? NaN);
+  const modal = z(MODAL_LAYER);
+  const auth = read('src/components/auth/AuthRoot.tsx');
+  const authLayers = [...auth.matchAll(/fixed inset-0 z-\[(\d+)\]/g)].map((m) => Number(m[1]));
+  assert.ok(authLayers.length >= 2, 'lock screen and PIN dialog found');
+  for (const layer of authLayers) assert.ok(modal < layer, `modal z ${modal} must be below auth z ${layer}`);
+  const receipt = read('src/components/ReceiptModal.tsx');
+  assert.ok(modal > z(/fixed inset-0 (z-\S+)/.exec(receipt)![1]), 'above the receipt popup (refund opens from it)');
+  assert.match(read('src/ui/Modal.tsx'), /MODAL_LAYER/);
 });
