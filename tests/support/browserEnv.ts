@@ -5,6 +5,14 @@ export class MemoryStorage {
   private map = new Map<string, string>();
   /** When set, setItem throws for this key (simulates storage-full errors). */
   failOnKey: string | null = null;
+  /** When set, setItem throws if total characters (keys + values) would exceed this. */
+  quotaChars: number | null = null;
+
+  usedChars(): number {
+    let n = 0;
+    for (const [k, v] of this.map) n += k.length + v.length;
+    return n;
+  }
 
   get length(): number {
     return this.map.size;
@@ -18,6 +26,11 @@ export class MemoryStorage {
   setItem(key: string, value: string): void {
     if (this.failOnKey !== null && key === this.failOnKey) {
       throw new Error(`QuotaExceededError (simulated) for ${key}`);
+    }
+    if (this.quotaChars !== null) {
+      const old = this.map.get(key);
+      const next = this.usedChars() - (old === undefined ? 0 : key.length + old.length) + key.length + String(value).length;
+      if (next > this.quotaChars) throw new Error(`QuotaExceededError (simulated quota) for ${key}`);
     }
     this.map.set(key, String(value));
   }
@@ -52,5 +65,6 @@ Object.defineProperty(globalThis, 'window', { value: fakeWindow, configurable: t
 export function resetEnv(): void {
   storage.clear();
   storage.failOnKey = null;
+  storage.quotaChars = null;
   dispatchedEvents.length = 0;
 }

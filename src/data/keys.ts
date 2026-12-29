@@ -40,7 +40,11 @@ export const KEYS = {
   GOOGLE_SHEET_URL: 'mezbaan_google_sheet_url',
   ACTIVE_PRINTER_ID: 'mezbaan_active_printer_id',
   AUTO_PRINT: 'mezbaan_auto_print_order',
-  DEFAULT_PAPER_WIDTH: 'mezbaan_default_paper_width'
+  DEFAULT_PAPER_WIDTH: 'mezbaan_default_paper_width',
+
+  // Internal (Phase 2d): JSON list of business keys whose localStorage copy
+  // is older than SQLite (copy did not fit). Not business data itself.
+  LS_STALE_MARKER: 'mezbaan_sqlite_ls_stale'
 } as const;
 
 /** Keys that hold device preferences only. Everything else is business data. */
@@ -58,6 +62,6 @@ export function isDevicePrefKey(key: string): boolean {
 
 /** Business data: every app key except device preferences. */
 export function isBusinessKey(key: string): boolean {
-  if (isDevicePrefKey(key)) return false;
+  if (isDevicePrefKey(key) || key === KEYS.LS_STALE_MARKER) return false;
   return key.startsWith('mezban_') || key.startsWith('mezbaan_') || (KEYS.GST_RATE_LEGACY as readonly string[]).includes(key);
 }

@@ -1,4 +1,4 @@
-// Phase 2c: reads come from SQLite (loaded into memory); localStorage still written first.
+// Phase 2c/2d: reads come from SQLite (loaded into memory); localStorage keeps a copy while it fits.
 import { storage, resetEnv } from './support/browserEnv';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import { populateDevice, deps, verifyNow, mirrorOf, quiet, count } from './suppo
 import { kv, onStorageWrite, setStorageAdapter, browserStorageAdapter, type StorageAdapter } from '../src/data/persistence';
 import { KEYS } from '../src/data/keys';
 import { runSqliteBoot } from '../src/data/sqlite/importFlow';
-import { runReadSwitch, SqliteBackedAdapter, type ReadSwitchDeps } from '../src/data/sqlite/readSwitch';
+import { runReadSwitch, SqlitePrimaryAdapter, type ReadSwitchDeps } from '../src/data/sqlite/readSwitch';
 import type { SqliteMirror } from '../src/data/sqlite/mirror';
 import { createBillTransaction, getBills, importAppDataJSON, exportAppDataJSON } from '../src/data/storage';
 import { addCustomerKhataTx, loadCustomerKhata } from '../src/utils/customerKhata';
@@ -48,7 +48,7 @@ test('after the switch, every business key reads the same value as before, now f
   const { report, files } = await bootAndSwitch();
 
   assert.equal(report.ok, true, JSON.stringify(report));
-  assert.ok(current instanceof SqliteBackedAdapter);
+  assert.ok(current instanceof SqlitePrimaryAdapter);
   for (const [k, v] of before) {
     const now = kv.getItem(k);
     assert.equal(JSON.stringify(now === null ? null : (() => { try { return JSON.parse(now); } catch { return now; } })()),
@@ -88,22 +88,6 @@ test('writes after the switch go to localStorage, memory and SQLite', async () =
   assert.equal(storage.getItem(KEYS.DARK_MODE), 'true');
   const v = await verifyNow(mirror);
   assert.equal(v.ok, true, v.problems.join('; '));
-});
-
-test('storage full: the write fails, nothing changes in memory, and restore still rolls back', async () => {
-  populateDevice();
-  await bootAndSwitch();
-  const before = kv.getItem(KEYS.CUSTOMER_KHATA);
-  storage.failOnKey = KEYS.CUSTOMER_KHATA;
-  assert.throws(() => addCustomerKhataTx('Nope', 'UDHAAR', 1, ''));
-  assert.equal(kv.getItem(KEYS.CUSTOMER_KHATA), before);
-
-  const bills = kv.getItem(KEYS.BILLS);
-  storage.failOnKey = KEYS.ATTENDANCE; // written last by restore
-  assert.equal(importAppDataJSON(exportAppDataJSON().replace('"Rahman"', '"Changed"')), false);
-  storage.failOnKey = null;
-  assert.equal(kv.getItem(KEYS.CUSTOMER_KHATA), before);
-  assert.equal(kv.getItem(KEYS.BILLS), bills);
 });
 
 test('a write while loading is kept (its newest value is used) and reaches SQLite afterwards', async () => {

@@ -1,17 +1,34 @@
-// Phase 2c: business data is read from SQLite (loaded into memory once per
-// launch). Writes still go to localStorage first (safety net), then memory,
-// then SQLite via the mirror. Device preferences stay in localStorage.
+// Phase 2d: SQLite is the main store for business data.
 //
-// The switch only happens if every key loaded from SQLite matches
-// localStorage. Otherwise reads stay on localStorage for this session.
-import { isBusinessKey } from '../keys';
+// - Reads: business keys come from memory, loaded from SQLite at startup
+//   (before the first screen is shown).
+// - Writes: memory → SQLite (via the mirror, one transaction per batch).
+//   A copy also goes to localStorage while it fits. If it does not fit, the
+//   write still succeeds; the key is marked "stale" in localStorage
+//   (KEYS.LS_STALE_MARKER) and in SQLite (docs.ls_copy), so the old copy is
+//   never mistaken for current data.
+// - Device preferences stay in localStorage only.
+import { isBusinessKey, KEYS } from '../keys';
 import type { StorageAdapter } from '../persistence';
 import { canonicalJson } from './mapping';
 import type { SqliteMirror } from './mirror';
 
-/** Reads business keys from memory (loaded from SQLite); writes go to localStorage first. */
-export class SqliteBackedAdapter implements StorageAdapter {
-  constructor(private readonly mem: Map<string, string>, private readonly backing: StorageAdapter) {}
+type Log = Pick<Console, 'info' | 'warn' | 'error'>;
+
+export class SqlitePrimaryAdapter implements StorageAdapter {
+  /** Business keys whose localStorage copy is older than SQLite. */
+  readonly lsStale: Set<string>;
+
+  constructor(
+    private readonly mem: Map<string, string>,
+    private readonly backing: StorageAdapter,
+    lsStale: Iterable<string> = [],
+    private readonly log: Log = console
+  ) {
+    this.lsStale = new Set(lsStale);
+  }
+
+  readonly isLsStale = (key: string): boolean => this.lsStale.has(key);
 
   getItem(key: string): string | null {
     if (!isBusinessKey(key)) return this.backing.getItem(key);
@@ -19,30 +36,98 @@ export class SqliteBackedAdapter implements StorageAdapter {
   }
 
   setItem(key: string, value: string): void {
-    // localStorage first: if it throws (e.g. full), nothing changes and callers can roll back.
-    this.backing.setItem(key, value);
-    if (isBusinessKey(key)) this.mem.set(key, value);
+    if (!isBusinessKey(key)) {
+      this.backing.setItem(key, value); // device prefs: unchanged behavior (may throw)
+      return;
+    }
+    this.mem.set(key, value);
+    this.copyToLocalStorage(key, value);
   }
 
   removeItem(key: string): void {
-    this.backing.removeItem(key);
+    if (!isBusinessKey(key)) {
+      this.backing.removeItem(key);
+      return;
+    }
     this.mem.delete(key);
+    try {
+      this.backing.removeItem(key);
+    } catch {
+      // ignore: SQLite is the main store
+    }
+    if (this.lsStale.delete(key)) this.writeMarker();
   }
 
   keys(): string[] {
     const other = (this.backing.keys ? this.backing.keys() : []).filter((k) => !isBusinessKey(k));
     return [...this.mem.keys(), ...other];
   }
+
+  /** Tries again to copy stale keys to localStorage. Returns the keys that now fit. */
+  refreshStaleCopies(): string[] {
+    const fixed: string[] = [];
+    for (const key of [...this.lsStale]) {
+      const value = this.mem.get(key);
+      if (value === undefined) {
+        this.lsStale.delete(key);
+        fixed.push(key);
+        continue;
+      }
+      try {
+        this.backing.setItem(key, value);
+        this.lsStale.delete(key);
+        fixed.push(key);
+      } catch {
+        // still does not fit
+      }
+    }
+    this.writeMarker();
+    return fixed;
+  }
+
+  private copyToLocalStorage(key: string, value: string): void {
+    try {
+      this.backing.setItem(key, value);
+      if (this.lsStale.delete(key)) this.writeMarker();
+    } catch (e) {
+      const wasStale = this.lsStale.has(key);
+      this.lsStale.add(key);
+      if (!this.writeMarker()) {
+        // Not even room for the small marker: drop this key's old copy to make room,
+        // so an old copy can never be read as current.
+        try {
+          this.backing.removeItem(key);
+        } catch {
+          // ignore
+        }
+        this.writeMarker();
+      }
+      if (!wasStale) this.log.warn(`[sqlite] browser-storage copy of ${key} no longer fits; SQLite keeps the data`, e);
+    }
+  }
+
+  private writeMarker(): boolean {
+    try {
+      if (this.lsStale.size) this.backing.setItem(KEYS.LS_STALE_MARKER, JSON.stringify([...this.lsStale].sort()));
+      else this.backing.removeItem(KEYS.LS_STALE_MARKER);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 export interface ReadSwitchReport {
   ok: boolean;
+  mode: 'sqlite-main';
   at: string;
   keysLoaded: number;
   loadMs: number;
   /** Keys written by the app while loading; their newest value was taken. */
   updatedDuringLoad: string[];
   mismatches: string[];
+  /** Keys whose localStorage copy is older than SQLite (did not fit). */
+  lsStale: string[];
   error?: string;
 }
 
@@ -53,7 +138,7 @@ export interface ReadSwitchDeps {
   subscribe: (listener: (key: string) => void) => () => void;
   saveFile?: (filename: string, content: string) => Promise<string>;
   now?: () => Date;
-  log?: Pick<Console, 'info' | 'warn' | 'error'>;
+  log?: Log;
 }
 
 function stamp(d: Date): string {
@@ -75,23 +160,29 @@ export async function runReadSwitch(deps: ReadSwitchDeps): Promise<ReadSwitchRep
   const started = now();
   const writtenDuringLoad = new Set<string>();
   const unsubscribe = deps.subscribe((key) => writtenDuringLoad.add(key));
-  const report: ReadSwitchReport = { ok: false, at: started.toISOString(), keysLoaded: 0, loadMs: 0, updatedDuringLoad: [], mismatches: [] };
+  const report: ReadSwitchReport = {
+    ok: false, mode: 'sqlite-main', at: started.toISOString(), keysLoaded: 0, loadMs: 0,
+    updatedDuringLoad: [], mismatches: [], lsStale: []
+  };
 
   // Hold mirror writes while loading so SQLite does not change under us.
   deps.mirror.pause();
   try {
     await deps.mirror.flush();
-    const mem = await deps.mirror.loadAllDocs();
+    const { values: loaded, lsStale } = await deps.mirror.loadAllDocs();
+    const mem = new Map(loaded);
     report.loadMs = now().getTime() - started.getTime();
     report.keysLoaded = mem.size;
+    report.lsStale = [...lsStale].sort();
 
     // From here to setAdapter() is synchronous: no app write can happen in between.
     const keys = new Set<string>([...mem.keys(), ...(deps.backing.keys ? deps.backing.keys() : []).filter(isBusinessKey)]);
     for (const key of keys) {
+      if (lsStale.has(key)) continue; // SQLite is newer by design
       const local = deps.backing.getItem(key);
       if (sameValue(local, mem.get(key))) continue;
       if (writtenDuringLoad.has(key)) {
-        // Newer write since loading began; localStorage has it (it is written first).
+        // Newer write since loading began; localStorage has it (it was written first).
         if (local === null) mem.delete(key);
         else mem.set(key, local);
         report.updatedDuringLoad.push(key);
@@ -100,7 +191,14 @@ export async function runReadSwitch(deps: ReadSwitchDeps): Promise<ReadSwitchRep
       }
     }
     if (report.mismatches.length === 0) {
-      deps.setAdapter(new SqliteBackedAdapter(mem, deps.backing));
+      const adapter = new SqlitePrimaryAdapter(mem, deps.backing, lsStale, log);
+      deps.setAdapter(adapter);
+      deps.mirror.setLsStaleProvider(adapter.isLsStale);
+      deps.mirror.setStateFromLoaded(loaded); // what SQLite holds; queued writes diff against it
+      for (const key of report.updatedDuringLoad) deps.mirror.notifyWrite(key);
+      // Copies that did not fit before may fit now; update their flags in SQLite.
+      for (const key of adapter.refreshStaleCopies()) deps.mirror.notifyWrite(key);
+      report.lsStale = [...adapter.lsStale].sort();
       report.ok = true;
     }
   } catch (e: any) {
@@ -111,8 +209,8 @@ export async function runReadSwitch(deps: ReadSwitchDeps): Promise<ReadSwitchRep
   }
 
   await deps.mirror.logEvent('read-switch', report.ok, report);
-  // One report file per outcome (first success, first failure), not every launch.
-  const flag = report.ok ? 'read_switch_reported_ok' : 'read_switch_reported_fail';
+  // One report file per outcome (first success, first failure) for the SQLite-main mode.
+  const flag = report.ok ? 'read_switch_v2_reported_ok' : 'read_switch_v2_reported_fail';
   try {
     if (deps.saveFile && (await deps.mirror.getMeta(flag)) !== '1') {
       await deps.saveFile(`Mezbaan_SQLite_Read_Switch_Report_${stamp(started)}.json`, JSON.stringify(report, null, 2));
@@ -121,6 +219,22 @@ export async function runReadSwitch(deps: ReadSwitchDeps): Promise<ReadSwitchRep
   } catch (e) {
     log.warn('[sqlite] could not save read-switch report', e);
   }
-  if (!report.ok) log.error('[sqlite] reads stay on browser storage this session', report.error || report.mismatches);
+  if (!report.ok) log.error('[sqlite] could not switch to SQLite this session', report.error || report.mismatches);
   return report;
+}
+
+/**
+ * Whether the app may start on plain localStorage when SQLite could not be
+ * used this launch. Only safe if no business key has an older localStorage
+ * copy (marker absent and no stale keys reported).
+ */
+export function canStartOnLocalStorage(markerValue: string | null, reportedStale: string[] = []): boolean {
+  if (reportedStale.length) return false;
+  if (markerValue === null) return true;
+  try {
+    const list = JSON.parse(markerValue);
+    return Array.isArray(list) && list.length === 0;
+  } catch {
+    return false;
+  }
 }

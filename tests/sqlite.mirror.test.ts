@@ -263,23 +263,24 @@ test('next launch repairs keys that changed while the mirror was not running', a
   assert.deepEqual(log.map((r) => r.kind), ['import', 'repair']);
 });
 
-test('a failed mirror write is rewritten in full on the next write; repeated failures pause the mirror', async () => {
+test('a failed SQLite write is kept queued and retried (SQLite is the main store); app data unaffected', async () => {
   populateDevice();
   const driver = new NodeSqliteDriver();
   const mirror = mirrorOf(await runSqliteBoot(deps(driver).d));
 
   driver.alwaysFail = true;
-  addCustomerKhataTx('Lost?', 'UDHAAR', 10, '');
+  addCustomerKhataTx('Queued 1', 'UDHAAR', 10, '');
   await mirror.flush();
+  assert.equal(mirror.pendingCount, 1, 'kept in the queue');
+  addCustomerKhataTx('Queued 2', 'UDHAAR', 20, ''); // waits for the scheduled retry
   driver.alwaysFail = false;
-  addCustomerKhataTx('Next', 'UDHAAR', 20, '');
-  assert.equal((await verifyNow(mirror)).ok, true, 'both entries present after the full rewrite');
-
-  driver.alwaysFail = true;
-  for (let i = 0; i < 5; i++) {
-    addCustomerKhataTx(`F${i}`, 'UDHAAR', 1, '');
-    await mirror.flush();
-  }
-  assert.equal(mirror.disabled, true);
-  assert.equal(loadCustomerKhata().length, 2 + 2 + 5, 'app data unaffected');
+  await new Promise((r) => setTimeout(r, 700)); // first retry after 500 ms
+  await mirror.flush();
+  assert.equal(mirror.pendingCount, 0);
+  const v = await verifyNow(mirror);
+  assert.equal(v.ok, true, v.problems.join('; '));
+  const names = (await driver.query<{ customer_name: string }>('SELECT customer_name FROM customer_khata')).map((r) => r.customer_name);
+  assert.ok(names.includes('Queued 1') && names.includes('Queued 2'));
+  assert.equal(loadCustomerKhata().length, 4);
+  mirror.stop();
 });

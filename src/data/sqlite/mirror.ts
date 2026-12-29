@@ -1,6 +1,10 @@
-// SQLite mirror of the business data in localStorage (Phase 2b).
+// SQLite store for the business data.
 //
-// localStorage stays the source of truth in this phase. The mirror:
+// Phase 2b/2c: localStorage was the source of truth and SQLite a verified copy.
+// Phase 2d: SQLite is the main store. localStorage keeps a copy while it fits;
+// docs.ls_copy = 'stale' marks keys whose localStorage copy is older.
+//
+// The mirror:
 // 1. importAll(): copies every business key into SQLite in ONE transaction.
 // 2. verify(): reads everything back and checks it rebuilds the exact same
 //    data, plus row counts and paise totals per table.
@@ -9,7 +13,7 @@
 // 4. On later launches: checkAndRepair() compares each key's hash with
 //    SQLite and rewrites any key that is out of date (e.g. app was killed
 //    before a mirror write finished).
-import { BILL_ITEMS_TABLE, BILL_ITEM_COLUMNS, DEFAULT_BUSINESS_ID, DOC_SPECS, SPEC_BY_KEY, schemaBatches, type DocSpec } from './schema';
+import { BILL_ITEMS_TABLE, BILL_ITEM_COLUMNS, DEFAULT_BUSINESS_ID, DOC_SPECS, SCHEMA_VERSION, SPEC_BY_KEY, schemaBatches, type DocSpec } from './schema';
 import { canonicalJson, hashText, mapDoc, rebuildDoc, type MappedRow, type StoredRow } from './mapping';
 import type { SqlBatch, SqlDriver, SqlValue } from './driver';
 import { isBusinessKey } from '../keys';
@@ -33,6 +37,7 @@ interface DocSnapshot {
 interface DocState {
   mode: 'rows' | 'raw';
   hash: string;
+  lsStale: boolean;
   rows?: Map<string, MappedRow>;
 }
 
@@ -53,7 +58,6 @@ export interface VerifyReport {
 
 /** Strings longer than this are read back in pieces (Android cursor rows are limited to ~2 MB). */
 const CHUNK_CHARS = 400_000;
-const MAX_WRITE_FAILURES = 5;
 
 export function snapshotDoc(key: string, raw: string | null): DocSnapshot {
   if (raw === null) return { key, present: false, mode: 'raw', text: '', hash: '' };
@@ -93,7 +97,8 @@ function insertRowSql(spec: DocSpec): string {
 }
 
 const INSERT_BILL_ITEM_SQL = `INSERT OR REPLACE INTO ${BILL_ITEMS_TABLE} (business_id, bill_row_key, ${BILL_ITEM_COLUMNS.map((c) => c.name).join(', ')}) VALUES (?, ?, ${BILL_ITEM_COLUMNS.map(() => '?').join(', ')})`;
-const UPSERT_DOC_SQL = 'INSERT OR REPLACE INTO docs (business_id, key, mode, raw_value, hash, updated_at) VALUES (?, ?, ?, ?, ?, ?)';
+const UPSERT_DOC_SQL = 'INSERT OR REPLACE INTO docs (business_id, key, mode, raw_value, hash, updated_at, ls_copy) VALUES (?, ?, ?, ?, ?, ?, ?)';
+const RETRY_DELAYS_MS = [500, 1000, 2000, 5000, 10000, 30000];
 
 export class SqliteMirror {
   private state = new Map<string, DocState>();
@@ -102,6 +107,8 @@ export class SqliteMirror {
   private draining: Promise<void> | null = null;
   private writeFailures = 0;
   private paused = false;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private isLsStale: (key: string) => boolean = () => false;
   disabled = false;
 
   constructor(
@@ -113,8 +120,22 @@ export class SqliteMirror {
 
   // ---------- setup ----------
 
+  /**
+   * Creates tables (v2) and upgrades a v1 database: adds docs.ls_copy with
+   * default 'current'. No existing row is changed.
+   */
   async migrate(): Promise<void> {
     await this.db.execute(schemaBatches());
+    const cols = await this.db.query<{ name: string }>('PRAGMA table_info(docs)');
+    if (!cols.some((c) => c.name === 'ls_copy')) {
+      await this.db.execute([{ sql: "ALTER TABLE docs ADD COLUMN ls_copy TEXT NOT NULL DEFAULT 'current'" }]);
+    }
+    await this.db.execute([{ sql: "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", rows: [[String(SCHEMA_VERSION)]] }]);
+  }
+
+  /** Tells the mirror which keys have an out-of-date localStorage copy (Phase 2d). */
+  setLsStaleProvider(fn: (key: string) => boolean): void {
+    this.isLsStale = fn;
   }
 
   async getMeta(key: string): Promise<string | null> {
@@ -174,7 +195,8 @@ export class SqliteMirror {
       b.add('DELETE FROM docs WHERE business_id = ? AND key = ?', [this.businessId, snap.key]);
       return;
     }
-    b.add(UPSERT_DOC_SQL, [this.businessId, snap.key, snap.mode, snap.mode === 'raw' ? snap.text : null, snap.hash, Date.now()]);
+    const lsCopy = this.isLsStale(snap.key) ? 'stale' : 'current';
+    b.add(UPSERT_DOC_SQL, [this.businessId, snap.key, snap.mode, snap.mode === 'raw' ? snap.text : null, snap.hash, Date.now(), lsCopy]);
   }
 
   /** Rewrites one key completely. */
@@ -194,7 +216,11 @@ export class SqliteMirror {
       this.fullRewrite(b, snap);
       return;
     }
-    if (prev.hash === snap.hash) return;
+    if (prev.hash === snap.hash) {
+      // Same data; only rewrite the docs row if the localStorage-copy flag changed.
+      if (prev.lsStale !== this.isLsStale(snap.key)) this.writeDocRow(b, snap);
+      return;
+    }
     const next = new Map((snap.rows || []).map((r) => [r.rowKey, r]));
     for (const oldKey of prev.rows.keys()) {
       if (!next.has(oldKey)) this.deleteRow(b, spec, oldKey);
@@ -212,6 +238,7 @@ export class SqliteMirror {
     return {
       mode: snap.mode,
       hash: snap.hash,
+      lsStale: this.isLsStale(snap.key),
       rows: snap.mode === 'rows' ? new Map((snap.rows || []).map((r) => [r.rowKey, r])) : undefined
     };
   }
@@ -354,12 +381,13 @@ export class SqliteMirror {
    * Rebuilds every stored key from SQLite. Each value is checked against the
    * hash saved with it; a mismatch throws, so a damaged copy is never used.
    */
-  async loadAllDocs(): Promise<Map<string, string>> {
-    const docs = await this.db.query<{ key: string; mode: string; hash: string; raw_value: string | null; raw_len: number | null }>(
-      `SELECT key, mode, hash, CASE WHEN length(raw_value) > ${CHUNK_CHARS} THEN NULL ELSE raw_value END AS raw_value, length(raw_value) AS raw_len FROM docs WHERE business_id = ?`,
+  async loadAllDocs(): Promise<{ values: Map<string, string>; lsStale: Set<string> }> {
+    const docs = await this.db.query<{ key: string; mode: string; hash: string; raw_value: string | null; raw_len: number | null; ls_copy: string | null }>(
+      `SELECT key, mode, hash, CASE WHEN length(raw_value) > ${CHUNK_CHARS} THEN NULL ELSE raw_value END AS raw_value, length(raw_value) AS raw_len, ls_copy FROM docs WHERE business_id = ?`,
       [this.businessId]
     );
     const out = new Map<string, string>();
+    const lsStale = new Set(docs.filter((d) => d.ls_copy === 'stale').map((d) => d.key));
     for (const d of docs) {
       let value: string;
       if (d.mode === 'raw') {
@@ -375,24 +403,32 @@ export class SqliteMirror {
       if (hashText(value) !== d.hash) throw new Error(`hash mismatch loading ${d.key}`);
       out.set(d.key, value);
     }
-    return out;
+    return { values: out, lsStale };
   }
 
   // ---------- later launches ----------
 
-  /** Rewrites any key whose SQLite copy is missing or out of date. Builds the in-memory diff state. */
-  async checkAndRepair(): Promise<{ repaired: string[]; removed: string[] }> {
-    const stored = await this.db.query<{ key: string; mode: string; hash: string }>(
-      'SELECT key, mode, hash FROM docs WHERE business_id = ?',
+  /**
+   * Brings SQLite up to date with writes it may have missed (e.g. the app was
+   * killed before a mirror write finished). localStorage is written first, so
+   * its value wins — EXCEPT for keys marked ls_copy = 'stale' (their
+   * localStorage copy did not fit and is older); for those SQLite wins.
+   * Builds the in-memory diff state for the keys it checked.
+   */
+  async checkAndRepair(): Promise<{ repaired: string[]; removed: string[]; sqliteWins: string[] }> {
+    const stored = await this.db.query<{ key: string; mode: string; hash: string; ls_copy: string | null }>(
+      'SELECT key, mode, hash, ls_copy FROM docs WHERE business_id = ?',
       [this.businessId]
     );
     const storedByKey = new Map(stored.map((d) => [d.key, d]));
     const b = new Batches();
     const repaired: string[] = [];
     const removed: string[] = [];
+    const sqliteWins = stored.filter((d) => d.ls_copy === 'stale').map((d) => d.key);
     const snaps: DocSnapshot[] = [];
     const keys = this.businessKeys();
     for (const key of keys) {
+      if (sqliteWins.includes(key)) continue;
       const snap = snapshotDoc(key, this.source.getItem(key));
       const st = storedByKey.get(key);
       if (!st || st.hash !== snap.hash || st.mode !== snap.mode) {
@@ -402,7 +438,7 @@ export class SqliteMirror {
       snaps.push(snap);
     }
     for (const d of stored) {
-      if (!keys.includes(d.key)) {
+      if (!keys.includes(d.key) && !sqliteWins.includes(d.key)) {
         this.fullRewrite(b, { key: d.key, present: false, mode: 'raw', text: '', hash: '' });
         removed.push(d.key);
       }
@@ -410,7 +446,16 @@ export class SqliteMirror {
     if (b.list.length) await this.db.execute(b.list);
     this.state.clear();
     for (const snap of snaps) this.setState(snap);
-    return { repaired, removed };
+    return { repaired, removed, sqliteWins };
+  }
+
+  /**
+   * Sets the diff state to exactly what SQLite holds (`values` as loaded by
+   * loadAllDocs). Queued writes are then diffed against it.
+   */
+  setStateFromLoaded(values: Map<string, string>): void {
+    this.state.clear();
+    for (const [key, value] of values) this.setState(snapshotDoc(key, value));
   }
 
   // ---------- live mirroring ----------
@@ -443,11 +488,34 @@ export class SqliteMirror {
   }
 
   private kick(): void {
-    if (this.draining || this.disabled || this.paused) return;
+    // While a retry is scheduled, new writes wait for it (they stay queued).
+    if (this.draining || this.disabled || this.paused || this.retryTimer) return;
     this.draining = this.drain().finally(() => {
       this.draining = null;
-      if (this.pending.size && !this.disabled && !this.paused) this.kick();
+      if (this.pending.size && !this.disabled && !this.paused && !this.retryTimer) this.kick();
     });
+  }
+
+  /** Stops retry timers (app shutting down / tests). Queued writes stay queued. */
+  stop(): void {
+    this.disabled = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+  }
+
+  /** Number of writes waiting to reach SQLite. */
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer || this.disabled) return;
+    const delay = RETRY_DELAYS_MS[Math.min(this.writeFailures - 1, RETRY_DELAYS_MS.length - 1)];
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.kick();
+    }, delay);
+    (this.retryTimer as { unref?: () => void }).unref?.();
   }
 
   private async drain(): Promise<void> {
@@ -461,16 +529,18 @@ export class SqliteMirror {
       try {
         await this.db.execute(b.list);
         for (const snap of snaps) this.setState(snap);
+        this.writeFailures = 0;
       } catch (e) {
-        // Forget what SQLite holds for these keys: the next write rewrites them
-        // fully, and the next launch's checkAndRepair() fixes them anyway.
-        for (const snap of snaps) this.state.delete(snap.key);
-        this.writeFailures++;
-        this.log.error(`[sqlite] mirror write failed (${this.writeFailures}/${MAX_WRITE_FAILURES})`, e);
-        if (this.writeFailures >= MAX_WRITE_FAILURES) {
-          this.disabled = true;
-          this.log.error('[sqlite] mirror paused for this session; it will repair on next launch');
+        // Nothing was saved (one transaction). Keep the keys queued and retry
+        // with a full rewrite, because SQLite is the main store.
+        for (const snap of snaps) {
+          this.state.delete(snap.key);
+          this.pending.add(snap.key);
         }
+        this.writeFailures++;
+        this.log.error(`[sqlite] write failed (attempt ${this.writeFailures}); will retry`, e);
+        this.scheduleRetry();
+        return;
       }
     }
   }
