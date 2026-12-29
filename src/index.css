@@ -136,6 +136,17 @@ html.dark {
   font-family: 'JetBrains Mono', monospace;
 }
 
+/* Kit number fields: no tiny spinner arrows (useless on touch, and they eat space). */
+.ui-field[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.ui-field[type='number']::-webkit-inner-spin-button,
+.ui-field[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Modal enter motion (kept short; off when the phone asks for less motion). */
 @keyframes ui-fade-in {
   from { opacity: 0; }

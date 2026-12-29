@@ -25,6 +25,7 @@ import {
 import { Navigation } from './components/Navigation';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { PosScreen } from './components/PosScreen';
+import { HomeScreen } from './components/HomeScreen';
 import { SalesScreen } from './components/SalesScreen';
 import { MenuManageScreen } from './components/MenuManageScreen';
 import { StaffScreen } from './components/StaffScreen';
@@ -39,7 +40,8 @@ import { can, canOpenScreen, firstAllowedScreen } from './auth/permissions';
 import { appendAudit } from './audit/audit';
 
 export function App() {
-  const [currentScreen, setCurrentScreen] = useState<AppScreen>('POS');
+  // Phase 6b: open on the Home dashboard (people who can't see sales go to their first allowed screen).
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>('HOME');
   const [categories, setCategories] = useState<Category[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [staffList, setStaffList] = useState<Staff[]>([]);
@@ -313,7 +315,7 @@ export function App() {
   const visibleStaff = can(actor, 'staff.view.all') ? staffList : staffList.filter((s) => s.id === actor.id);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] flex flex-col font-sans">
+    <div className="min-h-screen bg-canvas flex flex-col font-sans">
       {/* Top Header & Bottom Navigation */}
       <Navigation
         currentScreen={currentScreen}
@@ -327,6 +329,16 @@ export function App() {
 
       {/* Screen Views */}
       <main className="flex-1 flex flex-col overflow-hidden">
+        {currentScreen === 'HOME' && (
+          <HomeScreen
+            bills={bills}
+            menuItems={menuItems}
+            currentStaff={currentStaff}
+            onNavigate={navigate}
+            onSelectReceipt={(receipt) => setLastReceipt(receipt)}
+          />
+        )}
+
         {currentScreen === 'POS' && (
           <PosScreen
             categories={categories}

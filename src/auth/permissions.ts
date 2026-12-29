@@ -84,6 +84,7 @@ export function can(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined, 
 }
 
 const SCREEN_PERMISSION: Record<AppScreen, Permission | 'any'> = {
+  HOME: 'sales.view', // Phase 6b dashboard: today's sales; profit and stock parts check their own permission
   POS: 'billing',
   SALES: 'sales.view',
   MENU: 'menu.manage',
@@ -97,6 +98,7 @@ export function canOpenScreen(staff: Pick<Staff, 'role' | 'isActive'> | null | u
 }
 
 export function firstAllowedScreen(staff: Pick<Staff, 'role' | 'isActive'> | null | undefined): AppScreen {
-  const order: AppScreen[] = ['POS', 'SALES', 'STAFF', 'MENU', 'SETTINGS'];
+  // Phase 6b: the Home dashboard is the first screen after sign-in.
+  const order: AppScreen[] = ['HOME', 'POS', 'SALES', 'STAFF', 'MENU', 'SETTINGS'];
   return order.find((s) => canOpenScreen(staff, s)) ?? 'STAFF';
 }

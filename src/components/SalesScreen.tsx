@@ -26,6 +26,7 @@ import {
 } from '../utils/recipeCosting';
 import { loadStaffKhata } from '../utils/staffKhata';
 import { computeProfit, makePeriod } from '../finance/profit';
+import { billToReceipt } from '../utils/billToReceipt';
 import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
 import {
   loadCustomerKhata,
@@ -312,29 +313,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   }, [selectedDayKey, currentWeekDays]);
 
   const handleBillClick = (item: BillWithItems) => {
-    const b = item.bill;
-    const receipt: ReceiptData = {
-      billNumber: b.billNumber,
-      timestampMillis: b.timestamp,
-      lines: item.items.map((i) => ({
-        name: i.itemName,
-        qty: i.quantity,
-        unitPrice: i.unitPrice,
-        lineTotal: i.lineTotal
-      })),
-      subtotal: b.subtotal,
-      taxRate: b.taxRate,
-      taxAmount: b.taxAmount,
-      discountAmount: b.discountAmount,
-      total: b.totalAmount,
-      paymentMode: b.paymentMode as PaymentMode,
-      cashReceived: b.cashReceived,
-      changeGiven: b.changeGiven,
-      staffName: b.staffName,
-      customerName: b.customerName,
-      gstin: b.gstin ?? '07AAAAA0000A1Z5'
-    };
-    onSelectReceipt(receipt);
+    onSelectReceipt(billToReceipt(item));
   };
 
   // Custom Recharts Tooltip for Weekly Revenue
