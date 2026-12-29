@@ -71,6 +71,8 @@ export const KEYS = {
   ACTIVE_PRINTER_ID: 'mezbaan_active_printer_id',
   AUTO_PRINT: 'mezbaan_auto_print_order',
   DEFAULT_PAPER_WIDTH: 'mezbaan_default_paper_width',
+  // Phase 7b: voice billing language on this phone ('hi-IN' or 'en-IN').
+  VOICE_LANGUAGE: 'mezbaan_voice_language',
 
   // Internal (Phase 2d): JSON list of business keys whose localStorage copy
   // is older than SQLite (copy did not fit). Not business data itself.
@@ -83,7 +85,8 @@ export const DEVICE_PREF_KEYS: readonly string[] = [
   KEYS.GOOGLE_SHEET_URL,
   KEYS.ACTIVE_PRINTER_ID,
   KEYS.AUTO_PRINT,
-  KEYS.DEFAULT_PAPER_WIDTH
+  KEYS.DEFAULT_PAPER_WIDTH,
+  KEYS.VOICE_LANGUAGE
 ];
 
 export function isDevicePrefKey(key: string): boolean {

@@ -288,6 +288,26 @@ export function parseVoiceBill(alternatives: string[], menu: MenuItem[], custom:
   return best;
 }
 
+const QUESTION_LIST = [
+  'kitna', 'kitne', 'kitni', 'kya', 'kyun', 'kyon', 'kyu', 'kaun', 'kaunsa', 'kaunsi', 'kaise', 'kab',
+  'profit', 'munafa', 'margin', 'sales', 'sale', 'bike', 'bika', 'price', 'rate', 'sabse', 'how', 'what', 'why', 'which'
+];
+const QUESTION_WORDS = new Set(QUESTION_LIST.map(loose));
+/** Consonant forms catch Hindi-script spellings ("कितने" = "kitane"). Words under 5 letters must match exactly. */
+const QUESTION_SKELETONS = new Set(QUESTION_LIST.filter((w) => w.length >= 5).map(skeleton));
+
+/**
+ * Phase 7b: spoken text is a bill when the parser saw a bill (trigger word or a
+ * quantity), or when it names dishes and is not a question. So "zinger burger
+ * aur coke" is a bill, "zinger burger ka profit kitna hai" is a question.
+ */
+export function isVoiceBill(d: VoiceDraft): boolean {
+  if (d.billIntent) return true;
+  if (d.lines.length === 0) return false;
+  const words = tokenize(d.transcript);
+  return !words.some((w) => QUESTION_WORDS.has(loose(w)) || (w.length >= 5 && QUESTION_SKELETONS.has(skeleton(w))));
+}
+
 /** Dishes that sound most like a word (for the "tap to fix" picker). */
 export function suggestDishes(word: string, menu: MenuItem[], custom: AliasMap = {}, limit = 5): MenuItem[] {
   const index = buildAliasIndex(menu, custom);

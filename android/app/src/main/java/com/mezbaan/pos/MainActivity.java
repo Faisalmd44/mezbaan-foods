@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BackupPlugin.class);
         registerPlugin(ShareImagePlugin.class);
         registerPlugin(SqlitePlugin.class);
+        registerPlugin(SpeechPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

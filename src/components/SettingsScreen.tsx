@@ -4,7 +4,7 @@ import { getGoogleSheetUrl, setGoogleSheetUrl, syncFullBackupToGoogleSheet, fetc
 import React, { useMemo, useState } from 'react';
 import { Staff } from '../types';
 import {
-  CheckCircle2, CloudDownload, CloudUpload, Download, ScrollText, Info, Minus, Moon, Percent, Plus, Printer, RotateCcw, ShieldCheck, Sun, Upload, SlidersVertical, Sheet
+  CheckCircle2, CloudDownload, Mic, CloudUpload, Download, ScrollText, Info, Minus, Moon, Percent, Plus, Printer, RotateCcw, ShieldCheck, Sun, Upload, SlidersVertical, Sheet
 } from 'lucide-react';
 import {
   exportAppDataJSON, restoreAppDataJSON, type RestoreResult,
@@ -15,7 +15,7 @@ import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 import { authController } from '../auth/authController';
 import { KhataConversionCard } from './KhataConversionCard';
 import { AuditLogSheet } from './AuditLogSheet';
-import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
+import { getDarkMode, setDarkMode as saveDarkMode, getVoiceLanguage, setVoiceLanguage, type VoiceLanguage } from '../data/devicePrefs';
 import { saveTextFile } from '../utils/saveFile';
 import { loadAuditLog } from '../audit/audit';
 import { Badge, Button, Card, CardHeader, Chip, Input, Switch, cn } from '../ui';
@@ -78,6 +78,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ currentStaff, on
   const [fileStatus, setFileStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => getDarkMode());
+  const [voiceLang, setVoiceLang] = useState<VoiceLanguage>(() => getVoiceLanguage());
+  const chooseVoiceLang = (lang: VoiceLanguage) => {
+    setVoiceLang(lang);
+    setVoiceLanguage(lang);
+  };
   const [showAudit, setShowAudit] = useState(false);
   const isAdmin = currentStaff.role === 'ADMIN';
 
@@ -274,6 +279,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ currentStaff, on
             subtitle="Comfortable dark screen for late-night work"
             action={<Switch checked={darkMode} onChange={handleToggleDarkMode} label={darkMode ? 'Turn dark mode off' : 'Turn dark mode on'} />}
           />
+        </Card>
+
+        {/* Phase 7b: voice billing (this phone only) */}
+        <Card padding="lg">
+          <CardHeader icon={<Mic />} title="Voice billing" subtitle="Language the AI assistant's mic listens in, on this phone" />
+          <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label="Voice language">
+            <Chip block selected={voiceLang === 'hi-IN'} onClick={() => chooseVoiceLang('hi-IN')}>
+              हिंदी / Hinglish
+            </Chip>
+            <Chip block selected={voiceLang === 'en-IN'} onClick={() => chooseVoiceLang('en-IN')}>
+              English
+            </Chip>
+          </div>
+          <p className="mt-3 text-[13px] text-muted">
+            Hindi also understands English dish names ("do zinger burger, ek coke"). If the phone has no voice for the chosen language, the mic tries the other one.
+          </p>
+          <p className="mt-2 text-[13px] text-muted">
+            <span className="font-semibold text-ink">Without internet:</span> download the offline pack once. On most phones: Google app → profile photo → Settings → Voice → Offline speech recognition → add Hindi (India) and English (India).
+          </p>
         </Card>
 
         {/* Tax & billing */}

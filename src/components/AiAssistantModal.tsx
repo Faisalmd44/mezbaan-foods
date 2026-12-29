@@ -4,7 +4,11 @@ import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadStaffKhata } from '../utils/staffKhata';
 import { loadItemRecipes, calculateRecipeCost } from '../utils/recipeCosting';
 import { formatPrice } from '../utils/format';
-import { parseVoiceBill } from '../voice/parseBill';
+import { isVoiceBill, parseVoiceBill } from '../voice/parseBill';
+import { startListenSession, speechErrorText, type ListenPhase, type ListenSession, type SpeechErrorCode } from '../voice/listenSession';
+import { pickSpeechEngine } from '../voice/speechEngine';
+import { getVoiceLanguage, type VoiceLanguage } from '../data/devicePrefs';
+import { VoiceListenPanel } from './VoiceListenPanel';
 import { loadCustomAliases } from '../voice/aliases';
 import { draftTotals, fromVoiceDraft, toCartLines, type BillDraft } from '../voice/draft';
 import { BillDraftCard } from './BillDraftCard';
@@ -18,7 +22,7 @@ import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { allowSaleNow } from '../closing/guards';
 import { markAfterCloseSale } from '../closing/dailyClosing';
-import { Sparkles, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
+import { Sparkles, Send, TrendingUp, IndianRupee, AlertTriangle, Award, Mic, Settings as SettingsIcon } from 'lucide-react';
 import { Button, Input, Modal, cn } from '../ui';
 import { FOCUS_RING, PRESS } from '../ui/styles';
 
@@ -53,6 +57,16 @@ interface ChatMessage {
   id: string;
   sender: 'USER' | 'AI';
   text: string;
+  /** Phase 7b: the user's message came from the mic. */
+  voice?: boolean;
+}
+
+interface ListenUi {
+  phase: ListenPhase;
+  language: VoiceLanguage;
+  retryReason?: 'language' | 'network';
+  partial: string;
+  level: number;
 }
 
 function getMonthKey(ts: number): string {
@@ -88,6 +102,11 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   const [pendingDraft, setPendingDraft] = useState<BillDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // Phase 7b: mic. null engine = this device cannot listen (no mic button).
+  const engine = useMemo(() => pickSpeechEngine(), []);
+  const [listen, setListen] = useState<ListenUi | null>(null);
+  const sessionRef = useRef<ListenSession | null>(null);
+  const [micBlocked, setMicBlocked] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -317,10 +336,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   };
 
-  const generateAnswer = (rawQ: string): string => {
+  /** `texts` = what was typed, or every guess of what was said (best first). */
+  const generateAnswer = (texts: string[], fromVoice = false): string => {
     // Phase 7a: parser v2 (Hindi script, Hinglish, English; voice names).
-    const parsed = parseVoiceBill([rawQ], menuItems, loadCustomAliases());
-    if (parsed && parsed.billIntent && (parsed.lines.length > 0 || parsed.unknown.length > 0)) {
+    const rawQ = texts[0] ?? '';
+    const parsed = parseVoiceBill(texts, menuItems, loadCustomAliases());
+    // Phase 7b: spoken dish names count as a bill even without "bill"/a number.
+    const isBill = parsed && (fromVoice ? isVoiceBill(parsed) : parsed.billIntent);
+    if (parsed && isBill && (parsed.lines.length > 0 || parsed.unknown.length > 0)) {
       const draft = fromVoiceDraft(parsed);
       setPendingDraft(draft);
       const unsure = draft.lines.filter((l) => l.uncertain).length;
@@ -458,11 +481,67 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     const aiMsg: ChatMessage = {
       id: `a_${Date.now() + 1}`,
       sender: 'AI',
-      text: generateAnswer(trimmed)
+      text: generateAnswer([trimmed])
     };
     setMessages((prev) => [...prev, userMsg, aiMsg]);
     setQuery('');
   };
+
+  // ---------- Phase 7b: mic ----------
+
+  const handleHeard = (alternatives: string[]) => {
+    const answer = generateAnswer(alternatives, true);
+    setMessages((prev) => [
+      ...prev,
+      { id: `v_${Date.now()}`, sender: 'USER', text: alternatives[0], voice: true },
+      { id: `a_${Date.now() + 1}`, sender: 'AI', text: answer }
+    ]);
+  };
+
+  const showSpeechError = (error: SpeechErrorCode) => {
+    if (error === 'permission-blocked') setMicBlocked(true);
+    const text = speechErrorText(error);
+    if (text) setMessages((prev) => [...prev, { id: `m_${Date.now()}`, sender: 'AI', text }]);
+  };
+
+  const startMic = () => {
+    if (!engine || sessionRef.current) return;
+    setMicBlocked(false);
+    const language = getVoiceLanguage();
+    setListen({ phase: 'checking', language, partial: '', level: 0 });
+    const session = startListenSession(engine, language, {
+      onPhase: (phase, info) =>
+        setListen((cur) =>
+          cur && {
+            ...cur,
+            phase,
+            language: info?.language ?? cur.language,
+            retryReason: phase === 'retrying' ? info?.reason : cur.retryReason,
+            // A retry means "speak again": clear the old words.
+            partial: phase === 'retrying' ? '' : cur.partial
+          }
+        ),
+      onPartial: (text) => setListen((cur) => cur && { ...cur, partial: text }),
+      onLevel: (level) => setListen((cur) => cur && { ...cur, level })
+    });
+    sessionRef.current = session;
+    session.result.then((out) => {
+      if (sessionRef.current !== session) return;
+      sessionRef.current = null;
+      setListen(null);
+      if (out.ok) handleHeard(out.alternatives);
+      else showSpeechError(out.error);
+    });
+  };
+
+  // Closing the window (or leaving the screen) switches the mic off.
+  useEffect(() => {
+    if (isOpen) return;
+    sessionRef.current?.cancel();
+    sessionRef.current = null;
+    setListen(null);
+  }, [isOpen]);
+  useEffect(() => () => sessionRef.current?.cancel(), []);
 
 
   // Keep the newest message in view.
@@ -493,10 +572,26 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           Mezbaan AI assistant
         </span>
       }
-      description="Profit, margins and sales from your own data. Can also make a bill: “Rahul ka bill banao 2 zinger burger”."
+      description={
+        engine
+          ? 'Profit, margins and sales from your own data. Tap the mic or type to make a bill: “Rahul ka bill banao 2 zinger burger”.'
+          : 'Profit, margins and sales from your own data. Can also make a bill: “Rahul ka bill banao 2 zinger burger”.'
+      }
       className="sm:max-h-[85dvh]"
       footer={
         <div className="w-full space-y-3">
+          {listen ? (
+            <VoiceListenPanel
+              phase={listen.phase}
+              language={listen.language}
+              retryReason={listen.retryReason}
+              partial={listen.partial}
+              level={listen.level}
+              onDone={() => sessionRef.current?.stop()}
+              onCancel={() => sessionRef.current?.cancel()}
+            />
+          ) : (
+          <>
           {/* One-tap questions */}
           <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
             {QUICK_PROMPTS.map((qp) => {
@@ -553,10 +648,25 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               className="bg-surface-2"
               enterKeyHint="send"
             />
-            <Button type="submit" size="icon" aria-label="Send" disabled={!query.trim()}>
-              <Send className="h-4 w-4" />
-            </Button>
+            {engine && !query.trim() ? (
+              // Empty box: the button is the mic (Phase 7b). Typing turns it back into Send.
+              <Button type="button" size="icon" aria-label="Speak a bill or question" onClick={startMic}>
+                <Mic className="h-5 w-5" />
+              </Button>
+            ) : (
+              <Button type="submit" size="icon" aria-label="Send" disabled={!query.trim()}>
+                <Send className="h-4 w-4" />
+              </Button>
+            )}
           </form>
+          {micBlocked && engine?.openSettings && (
+            <Button variant="secondary" fullWidth onClick={() => engine.openSettings?.()}>
+              <SettingsIcon className="h-4 w-4" />
+              Open phone settings to allow the mic
+            </Button>
+          )}
+          </>
+          )}
         </div>
       }
     >
@@ -569,6 +679,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 m.sender === 'USER' ? 'rounded-br-md bg-ink font-medium text-surface' : 'rounded-bl-md border border-line bg-surface-2 text-ink'
               )}
             >
+              {m.voice && <Mic className="mr-1 inline h-3.5 w-3.5 align-[-2px] opacity-70" aria-label="Spoken" />}
               {m.text}
             </div>
           </div>

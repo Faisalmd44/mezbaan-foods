@@ -28,3 +28,14 @@ export function getPrinterPref(key: 'ACTIVE_PRINTER_ID' | 'AUTO_PRINT' | 'DEFAUL
 export function setPrinterPref(key: 'ACTIVE_PRINTER_ID' | 'AUTO_PRINT' | 'DEFAULT_PAPER_WIDTH', value: string): void {
   kv.setItem(KEYS[key], value);
 }
+
+/** Phase 7b: language the mic listens in first. Hindi also catches Hinglish. */
+export type VoiceLanguage = 'hi-IN' | 'en-IN';
+
+export function getVoiceLanguage(): VoiceLanguage {
+  return kv.getItem(KEYS.VOICE_LANGUAGE) === 'en-IN' ? 'en-IN' : 'hi-IN';
+}
+
+export function setVoiceLanguage(lang: VoiceLanguage): void {
+  kv.setItem(KEYS.VOICE_LANGUAGE, lang === 'en-IN' ? 'en-IN' : 'hi-IN');
+}

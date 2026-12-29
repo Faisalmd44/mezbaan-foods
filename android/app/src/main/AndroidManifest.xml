@@ -39,6 +39,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Phase 7b: voice billing (asked only when the mic button is tapped) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <!-- Bluetooth Classic/SPP for Thermal Printers -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
@@ -47,4 +51,11 @@
 
     <!-- Bluetooth Classic not required to be declared as feature for SPP -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
+    <!-- Android 11+: lets the app find the phone's speech recognition service -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 </manifest>
