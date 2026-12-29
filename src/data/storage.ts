@@ -917,6 +917,13 @@ export function restoreAppDataJSON(jsonStr: string): RestoreResult {
     }
   }
   appendAudit('data.restore', { details: { restored, warnings: warnings.length } });
+  // Phase 4a: the restored records decide how khata sales are counted
+  // (worked out again on next use; old-style data waits for the Admin's conversion).
+  try {
+    kv.removeItem(KEYS.KHATA_REVENUE_MODE);
+  } catch {
+    // ignore
+  }
   return { ok: true, warnings, restored };
 }
 

@@ -6,7 +6,7 @@ import { loadItemRecipes, calculateRecipeCost } from '../utils/recipeCosting';
 import { formatPrice } from '../utils/format';
 import { parseBillCommand, ParsedBillDraft } from '../utils/aiBillParser';
 import { getGstEnabled, getGstRate } from '../data/storage';
-import { addCustomerKhataTx } from '../utils/customerKhata';
+import { recordCustomerKhataSale } from '../khata/khataRevenue';
 import { computeProfit, makePeriod } from '../finance/profit';
 import { loadMenuNameSources, loadOverheadByMonth, loadSalaryPayments } from '../finance/sources';
 import { computeBillTotals, BillTotals } from '../finance/billTotals';
@@ -233,7 +233,6 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     const draft = pendingDraft;
     try {
       const { totals } = draft;
-      const itemsSummary = draft.lines.map((l) => `${l.menuItem.name} x${l.qty}`).join(', ');
       const hasName = draft.customerName && draft.customerName !== 'Walk-in';
 
       if (draft.paymentMode === 'KHATA') {
@@ -246,7 +245,15 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           setPendingDraft(null);
           return;
         }
-        addCustomerKhataTx(draft.customerName, 'UDHAAR', totals.total, itemsSummary);
+        recordCustomerKhataSale({
+          customerName: draft.customerName,
+          totals: { subtotal: totals.subtotal, taxRate: totals.taxRate, taxAmount: totals.taxAmount, discountAmount: totals.discountAmount, total: totals.total },
+          cartLines: draft.lines.map((l) => ({
+            itemId: l.menuItem.id, name: l.menuItem.name, unitPrice: l.unitPrice, quantity: l.qty, isVeg: l.menuItem.isVeg, lineTotal: l.lineTotal
+          })),
+          staffName: currentStaffName || staffList[0]?.name || 'Admin',
+          createOrder: createOrderTransaction
+        });
       } else {
         const cartLines: CartLine[] = draft.lines.map((l) => ({
           itemId: l.menuItem.id,

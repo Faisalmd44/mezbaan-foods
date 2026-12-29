@@ -1,5 +1,5 @@
-import { addCustomerKhataTx, loadCustomerKhata } from '../utils/customerKhata';
-import { addStaffKhataEntry } from '../utils/staffKhata';
+import { loadCustomerKhata } from '../utils/customerKhata';
+import { recordCustomerKhataSale, recordStaffFoodSale } from '../khata/khataRevenue';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Category, MenuItem, CartLine, PaymentMode, ViewMode, Staff, ReceiptData } from '../types';
 import { formatPrice } from '../utils/format';
@@ -221,8 +221,15 @@ export const PosScreen: React.FC<PosScreenProps> = ({
         alert('Please enter Customer Name for Udhaar / Khata!');
         return;
       }
-      const itemsSummary = cartLines.map((l) => `${l.name} x${l.quantity}`).join(', ');
-      addCustomerKhataTx(cName, 'UDHAAR', total, itemsSummary, custKhataPhone);
+      // Phase 4a: a khata sale is a bill (revenue + recipe cost) linked to the udhaar entry.
+      recordCustomerKhataSale({
+        customerName: cName,
+        phone: custKhataPhone,
+        totals: { subtotal, taxRate, taxAmount, discountAmount, total },
+        cartLines,
+        staffName: currentStaff.name,
+        createOrder: createOrderTransaction
+      });
       handleClearCart();
       setCustKhataName('');
       setCustKhataPhone('');
@@ -234,8 +241,14 @@ export const PosScreen: React.FC<PosScreenProps> = ({
     if (paymentMode === 'STAFF_KHATA') {
       const targetStaff = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
       if (!targetStaff) return;
-      const itemsSummary = cartLines.map((l) => `${l.name} x${l.quantity}`).join(', ');
-      addStaffKhataEntry(targetStaff.id, targetStaff.name, 'FOOD', total, itemsSummary);
+      recordStaffFoodSale({
+        staffId: targetStaff.id,
+        staffMemberName: targetStaff.name,
+        totals: { subtotal, taxRate, taxAmount, discountAmount, total },
+        cartLines,
+        staffName: currentStaff.name,
+        createOrder: createOrderTransaction
+      });
       handleClearCart();
       setIsCheckoutOpen(false);
       setKhataToast(`₹${formatPrice(total)} food added to ${targetStaff.name}'s Khata!`);

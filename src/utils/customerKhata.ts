@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit/audit';
+import { deleteBillRecord } from '../data/storage';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -13,6 +14,10 @@ export interface CustomerKhataTx {
   description: string;
   dateStr: string;
   timestamp: number;
+  /** Phase 4a: the sales bill this udhaar belongs to (khata sale counted as revenue). */
+  billNumber?: string;
+  /** Phase 4a: how a payment (JAMA) was received. */
+  paymentMode?: 'CASH' | 'UPI';
 }
 
 const CUST_KHATA_KEY = KEYS.CUSTOMER_KHATA;
@@ -65,7 +70,8 @@ export function addCustomerKhataTx(
   amount: number,
   description: string,
   phone?: string,
-  dateStr?: string
+  dateStr?: string,
+  link: { billNumber?: string; paymentMode?: 'CASH' | 'UPI' } = {}
 ): CustomerKhataTx {
   const all = loadCustomerKhata();
   const tx: CustomerKhataTx = {
@@ -76,7 +82,9 @@ export function addCustomerKhataTx(
     amount,
     description,
     dateStr: dateStr || getTodayStr(),
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    ...(link.billNumber ? { billNumber: link.billNumber } : {}),
+    ...(link.paymentMode ? { paymentMode: link.paymentMode } : {})
   };
   all.unshift(tx);
   saveCustomerKhata(all);
@@ -88,7 +96,9 @@ export function deleteCustomerKhataTx(id: number): void {
   const all = loadCustomerKhata();
   const removed = all.find((t) => t.id === id);
   saveCustomerKhata(all.filter((t) => t.id !== id));
-  if (removed) appendAudit('khata.customer.delete', { target: removed.customerName, amount: removed.amount, details: { id, type: removed.type, date: removed.dateStr } });
+  if (removed) appendAudit('khata.customer.delete', { target: removed.customerName, amount: removed.amount, details: { id, type: removed.type, date: removed.dateStr, billNumber: removed.billNumber } });
+  // Deleting an udhaar entry that was a sale also removes that sale.
+  if (removed?.billNumber) deleteBillRecord(removed.billNumber);
 }
 
 export function clearCustomerAccount(customerName: string): void {

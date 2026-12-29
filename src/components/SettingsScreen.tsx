@@ -24,6 +24,7 @@ import { exportAppDataJSON, restoreAppDataJSON, type RestoreResult,
 } from '../data/storage';
 import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 import { authController } from '../auth/authController';
+import { KhataConversionCard } from './KhataConversionCard';
 import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
 
 function restoreFailureText(result: RestoreResult): string {
@@ -694,6 +695,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </label>
         </div>
       </div>
+
+      {/* Phase 4a: khata sales in revenue (review + one-time conversion) */}
+      <KhataConversionCard />
 
 </div>
   );
