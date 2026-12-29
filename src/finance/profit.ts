@@ -2,7 +2,9 @@
 // Used by the Sales screen profit card and the AI assistant.
 //
 // Rules:
-// - Revenue for profit = bill total minus GST collected. GST is reported separately.
+// - Revenue for profit = bill total. GST collected is reported separately and is
+//   subtracted only for a GST-registered business (it is owed to the government).
+//   MEZBAAN is not registered, so the default keeps GST in revenue.
 // - Food cost = recipe cost × quantity sold. Purchases are shown for reference
 //   only and are never added on top (that would count the same food twice).
 // - Staff cost = staff khata entries (food + advance) by entry date
@@ -253,11 +255,13 @@ export interface ProfitInput {
   overheadByMonth: Record<string, unknown>;
   purchaseLedger: DailyPurchaseLedger;
   partnerSharePct?: number;
+  /** true only if the business is GST-registered and pays GST to the government. Default false. */
+  gstRegistered?: boolean;
 }
 
 export interface ProfitResult {
   sales: SalesSummary;
-  /** Revenue used for profit (GST excluded). */
+  /** Revenue used for profit (GST excluded only when gstRegistered). */
   revenue: number;
   recipeMakingCost: number;
   rawMaterialItems: RawMaterialLine[];
@@ -280,7 +284,8 @@ export function computeProfit(input: ProfitInput): ProfitResult {
   const overhead = overheadForPeriod(input.overheadByMonth, input.period);
 
   const expensesPaise = toPaise(recipe.total) + toPaise(staff.total) + toPaise(overhead);
-  const netPaise = toPaise(sales.netSalesExTax) - expensesPaise;
+  const revenue = input.gstRegistered ? sales.netSalesExTax : sales.grossCollected;
+  const netPaise = toPaise(revenue) - expensesPaise;
   const netProfit = fromPaise(netPaise);
   const pct = input.partnerSharePct ?? PARTNER_SHARE_PCT;
   const partnerShare5 = netPaise > 0 ? percentOf(netProfit, pct) : 0;
@@ -288,7 +293,7 @@ export function computeProfit(input: ProfitInput): ProfitResult {
 
   return {
     sales,
-    revenue: sales.netSalesExTax,
+    revenue,
     recipeMakingCost: recipe.total,
     rawMaterialItems: recipe.items,
     staffKhataCost: staff.khataCost,

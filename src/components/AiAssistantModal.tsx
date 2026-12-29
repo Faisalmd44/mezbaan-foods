@@ -193,7 +193,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       prevBillsCount: prevBills.length,
       curPurchase: monthProfit.purchaseLedgerTotal,
       curTax: monthProfit.sales.taxCollected,
-      curRevenueExTax: monthProfit.revenue,
+      curRevenue: monthProfit.revenue,
       recipeCost: monthProfit.recipeMakingCost,
       staffExpense: monthProfit.staffExpense,
       overhead: monthProfit.overhead,
@@ -213,7 +213,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         prevBillsCount: 0,
         curPurchase: 0,
         curTax: 0,
-        curRevenueExTax: 0,
+        curRevenue: 0,
         recipeCost: 0,
         staffExpense: 0,
         overhead: 0,
@@ -314,12 +314,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       return [
         `📊 ${analytics.curMonth} Profit Summary:`,
         `• Total Sales (${analytics.curBillsCount} bills): ₹${formatPrice(analytics.curSales)}`,
-        `• GST Collected (not profit): ₹${formatPrice(analytics.curTax)}`,
+        `• GST Collected (included in sales): ₹${formatPrice(analytics.curTax)}`,
         `• Recipe Making Cost: ₹${formatPrice(analytics.recipeCost)}`,
         `• Staff Salary & Food/Adv: ₹${formatPrice(analytics.staffExpense)}`,
         ...(analytics.overhead > 0 ? [`• Fixed Expense: ₹${formatPrice(analytics.overhead)}`] : []),
         `✅ Net Profit: ₹${formatPrice(analytics.netProfit)} (${
-          analytics.curRevenueExTax > 0 ? Math.round((analytics.netProfit / analytics.curRevenueExTax) * 100) : 0
+          analytics.curRevenue > 0 ? Math.round((analytics.netProfit / analytics.curRevenue) * 100) : 0
         }% net margin)`,
         `(Purchases this month: ₹${formatPrice(analytics.curPurchase)} — reference only, food cost is counted via recipes)`
       ].join('\n');

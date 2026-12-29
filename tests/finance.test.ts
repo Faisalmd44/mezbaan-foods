@@ -154,7 +154,7 @@ function seedStorage() {
   storage.setItem('mezbaan_staff_salary_payments', JSON.stringify(SALARY));
 }
 
-function profitFor(filter: 'today' | 'week' | 'month' | 'all', selectedDayKey: string | null = null) {
+function profitFor(filter: 'today' | 'week' | 'month' | 'all', selectedDayKey: string | null = null, gstRegistered = false) {
   const period = makePeriod({ filter, selectedDayKey, now: NOW });
   const input: ProfitInput = {
     bills: filterBillsInPeriod(BILLS, period),
@@ -164,7 +164,8 @@ function profitFor(filter: 'today' | 'week' | 'month' | 'all', selectedDayKey: s
     staffKhata: KHATA,
     salaryPayments: SALARY,
     overheadByMonth: OVERHEAD,
-    purchaseLedger: PURCHASES
+    purchaseLedger: PURCHASES,
+    gstRegistered
   };
   return computeProfit(input);
 }
@@ -174,12 +175,12 @@ test('week is Monday to Sunday', () => {
   assert.deepEqual(weekDateKeys(new Date(2026, 10, 22, 10)), weekDateKeys(NOW), 'Sunday belongs to the week that started Monday');
 });
 
-test('month profit: GST excluded, recipe cost by itemId and by name, staff counted, purchases not added', () => {
+test('month profit: GST kept in revenue (not registered), recipe cost by itemId and by name, staff counted, purchases not added', () => {
   seedStorage();
   const p = profitFor('month');
   assert.equal(p.sales.grossCollected, 457);   // 357 + 100
   assert.equal(p.sales.taxCollected, 17);
-  assert.equal(p.revenue, 440);                // 457 − 17 GST
+  assert.equal(p.revenue, 457);                // not GST-registered: GST collected is income
   assert.equal(p.recipeMakingCost, 144);       // 2×42 + 30 + 30 (name match)
   assert.equal(p.staffKhataCost, 130);         // 50 advance + 80 food in Nov
   assert.equal(p.staffSalaryCost, 9000);       // October salary, paid 1 Nov
@@ -187,27 +188,27 @@ test('month profit: GST excluded, recipe cost by itemId and by name, staff count
   assert.equal(p.overhead, 15000);
   assert.equal(p.totalExpenses, 24274);        // 144 + 9130 + 15000; purchases (300) NOT included
   assert.equal(p.purchaseLedgerTotal, 300);
-  assert.equal(p.netProfit, -23834);
+  assert.equal(p.netProfit, -23817);
   assert.equal(p.partnerShare5, 0);
-  assert.equal(p.ownerShare95, -23834);
+  assert.equal(p.ownerShare95, -23817);
 });
 
 test('today profit: only today’s bills and staff entries; no overhead or salary', () => {
   seedStorage();
   const p = profitFor('today');
-  assert.equal(p.revenue, 340);
+  assert.equal(p.revenue, 357);
   assert.equal(p.recipeMakingCost, 114);
   assert.equal(p.staffExpense, 50);
   assert.equal(p.overhead, 0);
-  assert.equal(p.netProfit, 176);              // 340 − 114 − 50
-  assert.equal(p.partnerShare5, 8.8);
-  assert.equal(p.ownerShare95, 167.2);
+  assert.equal(p.netProfit, 193);              // 357 − 114 − 50
+  assert.equal(p.partnerShare5, 9.65);
+  assert.equal(p.ownerShare95, 183.35);
   assert.equal(p.partnerShare5 + p.ownerShare95, p.netProfit);
 });
 
 test('week and single-day views use the same date rule', () => {
   seedStorage();
-  assert.equal(profitFor('week').netProfit, 176);   // 10 Nov bill and 1 Nov salary are outside the week
+  assert.equal(profitFor('week').netProfit, 193);   // 10 Nov bill and 1 Nov salary are outside the week
   const day = profitFor('week', '2026-11-03');      // tapped a day with only a food entry
   assert.equal(day.revenue, 0);
   assert.equal(day.staffExpense, 80);
@@ -217,11 +218,11 @@ test('week and single-day views use the same date rule', () => {
 test('all-time profit adds every month', () => {
   seedStorage();
   const p = profitFor('all');
-  assert.equal(p.revenue, 560);                // 583 − 23 GST
+  assert.equal(p.revenue, 583);
   assert.equal(p.recipeMakingCost, 186);
   assert.equal(p.staffExpense, 9330);          // 50 + 80 + 200 + 9000
   assert.equal(p.overhead, 27000);
-  assert.equal(p.netProfit, -35956);
+  assert.equal(p.netProfit, -35933);
 });
 
 test('renamed item: bill still finds its recipe via an older saved menu copy', () => {
@@ -252,26 +253,35 @@ test('old vs new on the same month data (documents the Phase 1 change)', () => {
   const old = legacyProfit(filterBillsInPeriod(BILLS, period), 'month', null, OVERHEAD, NOW);
   const neu = profitFor('month');
 
-  assert.equal(old.revenue, 457, 'old: GST counted as revenue');
+  assert.equal(old.revenue, 457, 'old: revenue = bill totals (same as new, since not GST-registered)');
   assert.equal(old.recipeMakingCost, 0, 'old: recipe lookup used the bill line id, and a menu key that does not exist');
   assert.equal(old.staffExpense, 0, 'old: staff khata and salary always read as 0');
   assert.equal(old.netProfit, -14543);
 
-  assert.equal(neu.revenue, 440);
+  assert.equal(neu.revenue, 457, 'unchanged: not GST-registered');
   assert.equal(neu.recipeMakingCost, 144);
   assert.equal(neu.staffExpense, 9130);
-  assert.equal(neu.netProfit, -23834);
+  assert.equal(neu.netProfit, -23817);
 });
 
-test('old vs new on today data: partner share drops by the missing costs and GST', () => {
+test('old vs new on today data: partner share drops by the missing costs', () => {
   seedStorage();
   const period = makePeriod({ filter: 'today', now: NOW });
   const old = legacyProfit(filterBillsInPeriod(BILLS, period), 'today', null, OVERHEAD, NOW);
   const neu = profitFor('today');
   assert.equal(old.netProfit, 357);
   assert.equal(old.partnerShare5, 17.85);
-  assert.equal(neu.netProfit, 176);
-  assert.equal(neu.partnerShare5, 8.8);
+  assert.equal(neu.netProfit, 193);
+  assert.equal(neu.partnerShare5, 9.65);
+});
+
+test('GST-registered business: GST collected is excluded from revenue', () => {
+  seedStorage();
+  const today = profitFor('today', null, true);
+  assert.equal(today.revenue, 340);            // 357 − 17 GST
+  assert.equal(today.netProfit, 176);
+  assert.equal(today.partnerShare5, 8.8);
+  assert.equal(profitFor('month', null, true).revenue, 440);
 });
 
 // ---------- customer khata: old AI entries ----------
