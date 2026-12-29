@@ -587,7 +587,9 @@ const BACKUP_DATA_KEYS: Record<string, { key: string; kind: 'array' | 'object' |
   profitOverheadByMonth: { key: KEYS.OVERHEAD_BY_MONTH, kind: 'object' },
   profitOverheadLegacy: { key: KEYS.OVERHEAD_LEGACY, kind: 'string' },
   refunds: { key: KEYS.REFUNDS, kind: 'array' },
-  expenses: { key: KEYS.EXPENSES, kind: 'array' }
+  expenses: { key: KEYS.EXPENSES, kind: 'array' },
+  suppliers: { key: KEYS.SUPPLIERS, kind: 'array' },
+  supplierPayments: { key: KEYS.SUPPLIER_PAYMENTS, kind: 'array' }
 };
 
 export const BACKUP_FORMAT_VERSION = 2;

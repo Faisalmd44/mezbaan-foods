@@ -3,6 +3,8 @@ import { recordManualKhataEntry } from '../khata/khataRevenue';
 import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { ExpensesPanel } from './ExpensesPanel';
+import { SuppliersPanel, SupplierPicker } from './SuppliersPanel';
+import { loadSuppliers, setPurchasePayment } from '../suppliers/suppliers';
 import { authController } from '../auth/authController';
 import {
   loadPurchaseCatalog,
@@ -91,7 +93,9 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
   const [purchaseLedger, setPurchaseLedger] = useState<DailyPurchaseLedger>(() => loadPurchaseLedger());
   const [purchaseSearch, setPurchaseSearch] = useState<string>('');
   const [onlyPurchasedFilter, setOnlyPurchasedFilter] = useState<boolean>(false);
-  const [purchaseSubTab, setPurchaseSubTab] = useState<'DAILY' | 'RECIPE_RATES'>('DAILY');
+  const [purchaseSubTab, setPurchaseSubTab] = useState<'DAILY' | 'RECIPE_RATES' | 'SUPPLIERS'>('DAILY');
+  // Phase 4d: credit purchase → choose supplier
+  const [supplierPickerFor, setSupplierPickerFor] = useState<{ itemId: string; itemName: string; initialId?: string } | null>(null);
   const [recipeRawUnits, setRecipeRawUnits] = useState<RecipeRawUnitItem[]>(() => loadRecipeRawUnits());
   const [rawUnitSearch, setRawUnitSearch] = useState('');
   const [newRawName, setNewRawName] = useState('');
@@ -851,6 +855,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
       </div>
         {salesMainTab === 'DAILY_PURCHASE' && (() => {
           const dayMap = purchaseLedger[purchaseDate] || {};
+          const supplierNames = new Map(loadSuppliers().map((sup) => [sup.id, sup.name]));
 
           const updateEntry = (item: PurchaseCatalogItem, nextQty: number, nextRate?: number) => {
             const cleanQty = Math.max(0, Number.isFinite(nextQty) ? nextQty : 0);
@@ -862,7 +867,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
             if (cleanQty === 0 && nextRate === undefined) {
               delete updatedDay[item.id];
             } else {
-              updatedDay[item.id] = { itemId: item.id, qty: cleanQty, rate: currentRate };
+              // Keep how the row was paid and its supplier (Phase 4d).
+              updatedDay[item.id] = { ...dayMap[item.id], itemId: item.id, qty: cleanQty, rate: currentRate };
             }
 
             const updatedLedger = { ...purchaseLedger, [purchaseDate]: updatedDay };
@@ -979,7 +985,7 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
               </div>
 
               {/* Purchase Sub-Folder Switcher: Daily Purchase vs Recipe Single Unit Rates */}
-              <div className="grid grid-cols-2 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E2E4E8] shadow-2xs">
+              <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-[#E2E4E8] shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setPurchaseSubTab('DAILY')}
@@ -1005,9 +1011,22 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                     {recipeRawUnits.length}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setPurchaseSubTab('SUPPLIERS')}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition-all ${
+                    purchaseSubTab === 'SUPPLIERS'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
+                  }`}
+                >
+                  Suppliers
+                </button>
               </div>
 
-              {purchaseSubTab === 'RECIPE_RATES' ? (
+              {purchaseSubTab === 'SUPPLIERS' ? (
+                <SuppliersPanel />
+              ) : purchaseSubTab === 'RECIPE_RATES' ? (
                 <div className="space-y-3">
                   <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3 text-xs text-amber-900">
                     <div className="font-bold">Single Raw Material Rates (For Recipe Cost Calculator)</div>
@@ -1263,6 +1282,29 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                         <div className="col-span-5 pr-1">
                           <div className="font-bold text-[#1E1E24] leading-snug">{item.name}</div>
                           <div className="text-[10px] text-[#6B6B75]">{item.unitHint}</div>
+                          {qty > 0 && (() => {
+                            // Phase 4d: how this row was paid (tap to change: Cash → UPI → Credit).
+                            const paidBy = entry?.paidBy ?? 'CASH';
+                            const supplierName = entry?.supplierId ? supplierNames.get(entry.supplierId) : undefined;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (paidBy === 'CASH') setPurchasePayment(purchaseDate, item.id, 'UPI');
+                                  else if (paidBy === 'UPI') {
+                                    setSupplierPickerFor({ itemId: item.id, itemName: item.name, initialId: entry?.supplierId ?? item.supplierId });
+                                    return;
+                                  } else setPurchasePayment(purchaseDate, item.id, 'CASH');
+                                  setPurchaseLedger(loadPurchaseLedger());
+                                }}
+                                className={`mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded max-w-full truncate ${
+                                  paidBy === 'CREDIT' ? 'bg-red-100 text-red-800' : paidBy === 'UPI' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                                }`}
+                              >
+                                {paidBy === 'CREDIT' ? `Credit · ${supplierName ?? 'choose supplier'}` : paidBy === 'UPI' ? 'Paid UPI' : 'Paid Cash'}
+                              </button>
+                            );
+                          })()}
                         </div>
 
                         <div className="col-span-3">
@@ -1329,6 +1371,21 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
         })()}
 
 
+
+      {supplierPickerFor && (
+        <SupplierPicker
+          itemName={supplierPickerFor.itemName}
+          initialId={supplierPickerFor.initialId}
+          onClose={(sid) => {
+            if (sid) {
+              setPurchasePayment(purchaseDate, supplierPickerFor.itemId, 'CREDIT', sid);
+              setPurchaseLedger(loadPurchaseLedger());
+              setPurchaseCatalog(loadPurchaseCatalog());
+            }
+            setSupplierPickerFor(null);
+          }}
+        />
+      )}
 
       {salesMainTab === 'EXPENSES' && (
         <div className="mb-5">

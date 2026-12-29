@@ -48,6 +48,10 @@ export const KEYS = {
   // Phase 4c: expense book (replaces the single monthly overhead number).
   EXPENSES: 'mezbaan_expenses',
 
+  // Phase 4d: suppliers and payments to them.
+  SUPPLIERS: 'mezbaan_suppliers',
+  SUPPLIER_PAYMENTS: 'mezbaan_supplier_payments',
+
   // Older menu copies some devices still have; read-only, used to match
   // recipes for bills of renamed items.
   MENU_ITEMS_OLD_COPIES: ['mezbaan_menu_items', 'mezbaan_menu_items_v1'] as const,
