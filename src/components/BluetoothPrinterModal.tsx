@@ -1,30 +1,18 @@
+// Bluetooth thermal printer manager. Phase 6h: rebuilt with the kit; the
+// printer service calls (scan, connect, paper width, auto-print, test) are unchanged.
 import React, { useState, useEffect } from 'react';
-import {
-  bluetoothPrinterService
-} from '../utils/bluetoothPrinterService';
+import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
 import { PaperWidth } from '../types';
-import {
-  Printer,
-  CheckCircle2,
-  CircleDot,
-  Radio,
-  RefreshCw,
-  Zap,
-  Sliders,
-  Check,
-  X,
-  AlertCircle
-} from 'lucide-react';
+import { Printer, CheckCircle2, Radio, RefreshCw, Zap, Ruler, Info } from 'lucide-react';
+import { Badge, Button, Chip, EmptyState, Modal, Switch, cn } from '../ui';
+import { FOCUS_RING } from '../ui/styles';
 
 interface BluetoothPrinterModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
-  isOpen,
-  onClose
-}) => {
+export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({ isOpen, onClose }) => {
   const [state, setState] = useState(bluetoothPrinterService.getState());
   const [isScanning, setIsScanning] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
@@ -59,20 +47,16 @@ export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
     bluetoothPrinterService.setPaperWidth(width);
   };
 
-  const handleAutoPrintToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
-    bluetoothPrinterService.setAutoPrint(e.target.checked);
-  };
-
   const handleScan = async () => {
     setIsScanning(true);
     setScanMessage(null);
     try {
       const devices = await bluetoothPrinterService.discoverPairedDevices();
-      if (devices.length > 0) {
-        setScanMessage(`Found ${devices.length} paired Bluetooth printer${devices.length === 1 ? '' : 's'}.`);
-      } else {
-        setScanMessage('No paired printers found. Pair your thermal printer in Android Bluetooth Settings first.');
-      }
+      setScanMessage(
+        devices.length > 0
+          ? `Found ${devices.length} paired Bluetooth printer${devices.length === 1 ? '' : 's'}.`
+          : 'No paired printers found. Pair your thermal printer in Android Bluetooth Settings first.'
+      );
     } catch (err: any) {
       setScanMessage(err?.message || 'Bluetooth scan failed.');
     } finally {
@@ -93,217 +77,151 @@ export const BluetoothPrinterModal: React.FC<BluetoothPrinterModalProps> = ({
     }
   };
 
+  const active = state.activePrinter;
+  // Before, this always said "Ready"; it now shows the real connection state.
+  const statusBadge = isConnecting ? (
+    <Badge tone="info" dot>
+      Connecting…
+    </Badge>
+  ) : active?.isConnected ? (
+    <Badge tone="success" dot>
+      Connected
+    </Badge>
+  ) : (
+    <Badge tone="warning" dot>
+      {active ? 'Not connected' : 'None chosen'}
+    </Badge>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-[#E2E4E8] animate-in fade-in zoom-in-95 duration-200">
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-[#E2E4E8] flex items-center justify-between bg-white">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#1E1E24] text-white flex items-center justify-center shadow-xs">
-              <Printer className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-base text-[#1E1E24]">Thermal Printers</h3>
-              <p className="text-xs text-[#6B6B75]">Bluetooth ESC/POS Device Manager</p>
-            </div>
+    <Modal
+      open
+      size="md"
+      onClose={onClose}
+      title="Thermal printer"
+      description="Bluetooth ESC/POS receipt printer"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Done
+          </Button>
+          <Button size="lg" loading={isTesting} leftIcon={<Printer className="h-5 w-5" />} onClick={handleTestPrint}>
+            {isTesting ? 'Sending' : 'Test print'}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex items-center gap-3 rounded-card border border-line bg-surface-2 p-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-surface text-ink">
+            <Printer className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-medium text-muted">Active printer</p>
+            <p className="truncate text-sm font-semibold text-ink">{active?.name || 'No printer selected'}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-full text-[#6B6B75] hover:text-[#1E1E24] hover:bg-neutral-100 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {statusBadge}
         </div>
 
-        {/* Content */}
-        <div className="p-5 overflow-y-auto space-y-5">
-          {/* Active Printer Banner */}
-          <div className="bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl p-3.5 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="relative">
-                <Printer className="w-6 h-6 text-[#1E1E24]" />
-                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
-              </div>
+        <section className="divide-y divide-line rounded-card border border-line">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-2.5">
+              <Ruler className="h-4 w-4 text-brand" />
               <div>
-                <span className="text-[11px] font-semibold text-[#6B6B75] uppercase tracking-wider block">
-                  Active Printer
-                </span>
-                <span className="text-sm font-bold text-[#1E1E24]">
-                  {state.activePrinter?.name || 'No printer selected'}
-                </span>
+                <p className="text-sm font-semibold text-ink">Paper roll</p>
+                <p className="text-[12px] text-muted">Width for layout and line wrap</p>
               </div>
             </div>
-            <span className="text-xs font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
-              Ready
-            </span>
-          </div>
-
-          {/* Quick Settings: Auto-Print & Paper Width */}
-          <div className="bg-white border border-[#E2E4E8] rounded-xl p-3.5 space-y-3.5 shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-[#FF6B35]" />
-                <div>
-                  <span className="text-xs font-bold text-[#1E1E24] block">
-                    Paper Roll Size
-                  </span>
-                  <span className="text-[11px] text-[#6B6B75]">
-                    Width for layout & character wrap
-                  </span>
-                </div>
-              </div>
-              <div className="flex bg-[#F8F9FA] p-1 rounded-lg border border-[#E2E4E8] text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => handlePaperWidthChange('MM58')}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    state.defaultPaperWidth === 'MM58'
-                      ? 'bg-[#1E1E24] text-white shadow-xs'
-                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
-                  }`}
-                >
-                  58mm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handlePaperWidthChange('MM80')}
-                  className={`px-3 py-1 rounded-md transition-colors ${
-                    state.defaultPaperWidth === 'MM80'
-                      ? 'bg-[#1E1E24] text-white shadow-xs'
-                      : 'text-[#6B6B75] hover:text-[#1E1E24]'
-                  }`}
-                >
-                  80mm
-                </button>
-              </div>
-            </div>
-
-            <div className="border-t border-[#E2E4E8] pt-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-amber-500" />
-                <div>
-                  <label htmlFor="auto-print-switch" className="text-xs font-bold text-[#1E1E24] block cursor-pointer">
-                    Auto-print on Order Completion
-                  </label>
-                  <span className="text-[11px] text-[#6B6B75]">
-                    Trigger Bluetooth print immediately when placed
-                  </span>
-                </div>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  id="auto-print-switch"
-                  type="checkbox"
-                  checked={state.autoPrintOnOrder}
-                  onChange={handleAutoPrintToggle}
-                  className="sr-only peer"
-                />
-                <div className="w-9 h-5 bg-neutral-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#FF6B35]" />
-              </label>
+            <div className="flex gap-2" role="group" aria-label="Paper roll">
+              {(['MM58', 'MM80'] as PaperWidth[]).map((w) => (
+                <Chip key={w} selected={state.defaultPaperWidth === w} onClick={() => handlePaperWidthChange(w)} className="tabular-nums">
+                  {w === 'MM58' ? '58mm' : '80mm'}
+                </Chip>
+              ))}
             </div>
           </div>
-
-          {/* Paired Printers List */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#6B6B75]">
-                Paired Thermal Printers
-              </span>
-              <button
-                type="button"
-                onClick={handleScan}
-                disabled={isScanning}
-                className="text-xs font-semibold text-[#FF6B35] hover:text-[#e85d29] flex items-center gap-1 transition-colors"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-                <span>{isScanning ? 'Scanning...' : 'Scan / Pair'}</span>
-              </button>
-            </div>
-
-            {scanMessage && (
-              <div className="mb-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700 flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{scanMessage}</span>
+          <div className="flex items-center justify-between gap-3 p-4">
+            <div className="flex items-center gap-2.5">
+              <Zap className="h-4 w-4 text-warning" />
+              <div>
+                <p className="text-sm font-semibold text-ink">Auto-print after each bill</p>
+                <p className="text-[12px] text-muted">Prints as soon as the order is placed</p>
               </div>
-            )}
+            </div>
+            <Switch
+              checked={state.autoPrintOnOrder}
+              onChange={(next) => bluetoothPrinterService.setAutoPrint(next)}
+              label={state.autoPrintOnOrder ? 'Turn auto-print off' : 'Turn auto-print on'}
+            />
+          </div>
+        </section>
 
-            <div className="space-y-2">
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted">Paired printers</h3>
+            <Button
+              variant="ghost"
+              className="-mr-3 text-brand-text"
+              disabled={isScanning}
+              onClick={handleScan}
+              leftIcon={<RefreshCw className={cn('h-4 w-4', isScanning && 'animate-spin motion-reduce:animate-none')} />}
+            >
+              {isScanning ? 'Scanning…' : 'Scan / pair'}
+            </Button>
+          </div>
+
+          {scanMessage && (
+            <p role="status" className="flex gap-2 rounded-control border border-info/20 bg-info-soft px-3 py-2 text-[13px] text-ink">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden="true" />
+              {scanMessage}
+            </p>
+          )}
+
+          {state.savedPrinters.length === 0 ? (
+            <EmptyState icon={<Printer />} title="No printers yet" description="Pair the printer in Android Bluetooth settings, then tap Scan / pair." />
+          ) : (
+            <ul className="space-y-2">
               {state.savedPrinters.map((printer) => {
-                const isSelected = state.activePrinter?.id === printer.id;
+                const isSelected = active?.id === printer.id;
                 return (
-                  <div
-                    key={printer.id}
-                    onClick={() => handleSelectPrinter(printer.id)}
-                    className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${
-                      isSelected
-                        ? 'border-[#1E1E24] bg-neutral-50/70 shadow-xs'
-                        : 'border-[#E2E4E8] bg-white hover:border-neutral-400'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                          isSelected ? 'bg-[#1E1E24] text-white' : 'bg-[#F8F9FA] text-[#6B6B75]'
-                        }`}
-                      >
-                        <Radio className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-xs font-bold text-[#1E1E24]">{printer.name}</h4>
-                          <span className="text-[10px] bg-neutral-200 text-[#1E1E24] px-1.5 py-0.2 rounded-sm font-semibold">
-                            {printer.paperWidth === 'MM58' ? '58mm' : '80mm'}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#6B6B75] block mt-0.5">
-                          Bluetooth ESC/POS • {printer.address || 'Paired Device'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isSelected ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                      ) : (
-                        <CircleDot className="w-4 h-4 text-neutral-300" />
+                  <li key={printer.id}>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleSelectPrinter(printer.id)}
+                      className={cn(
+                        'flex min-h-[60px] w-full items-center gap-3 rounded-control border px-3 py-2 text-left transition-colors',
+                        FOCUS_RING,
+                        isSelected ? 'border-ink bg-surface-2' : 'border-line bg-surface hover:border-line-strong'
                       )}
-                    </div>
-                  </div>
+                    >
+                      <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-control', isSelected ? 'bg-ink text-surface' : 'bg-surface-2 text-muted')}>
+                        <Radio className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-ink">{printer.name}</span>
+                          <Badge size="sm" tone="neutral">
+                            {printer.paperWidth === 'MM58' ? '58mm' : '80mm'}
+                          </Badge>
+                        </span>
+                        <span className="block truncate text-[12px] text-muted">Bluetooth ESC/POS · {printer.address || 'Paired device'}</span>
+                      </span>
+                      {isSelected && <CheckCircle2 className="h-5 w-5 shrink-0 text-success" aria-hidden="true" />}
+                    </button>
+                  </li>
                 );
               })}
-            </div>
-          </div>
-
-          {/* Test print feedback */}
-          {testResult && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{testResult}</span>
-            </div>
+            </ul>
           )}
-        </div>
+        </section>
 
-        {/* Footer Actions */}
-        <div className="p-4 bg-white border-t border-[#E2E4E8] flex gap-2">
-          <button
-            type="button"
-            onClick={handleTestPrint}
-            disabled={isTesting}
-            className="flex-1 py-2.5 px-4 rounded-xl border border-[#E2E4E8] bg-[#F8F9FA] text-[#1E1E24] font-semibold text-xs hover:bg-neutral-100 active:scale-[0.98] transition-all flex items-center justify-center gap-1.5"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>{isTesting ? 'Sending...' : 'Test Print (MEZBAAN)'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="py-2.5 px-5 rounded-xl bg-[#1E1E24] text-white font-semibold text-xs hover:bg-black active:scale-[0.98] transition-all"
-          >
-            Done
-          </button>
-        </div>
+        {testResult && (
+          <p role="status" className="rounded-control border border-line bg-surface-2 px-3 py-2 text-[13px] text-ink">
+            {testResult}
+          </p>
+        )}
       </div>
-    </div>
+    </Modal>
   );
 };

@@ -161,6 +161,12 @@ const KIT_FILES = [
   'src/components/SettingsScreen.tsx',
   'src/components/KhataConversionCard.tsx',
   'src/components/AuditLogSheet.tsx',
+  // Phase 6h polish
+  'src/components/auth/AuthRoot.tsx',
+  'src/components/ReceiptModal.tsx',
+  'src/components/BluetoothPrinterModal.tsx',
+  'src/components/MenuManageScreen.tsx',
+  'src/components/AiAssistantModal.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
@@ -205,7 +211,10 @@ test('kit sheets sit above old popups (receipt) but below the PIN screens, so a 
   const authLayers = [...auth.matchAll(/fixed inset-0 z-\[(\d+)\]/g)].map((m) => Number(m[1]));
   assert.ok(authLayers.length >= 2, 'lock screen and PIN dialog found');
   for (const layer of authLayers) assert.ok(modal < layer, `modal z ${modal} must be below auth z ${layer}`);
-  const receipt = read('src/components/ReceiptModal.tsx');
-  assert.ok(modal > z(/fixed inset-0 (z-\S+)/.exec(receipt)![1]), 'above the receipt popup (refund opens from it)');
+  // Every older full-screen popup left in the app must sit below kit sheets
+  // (the refund sheet opens from the receipt, PIN prompts open from anywhere).
+  for (const rel of readdirSync(join(root, 'src/components')).filter((f) => f.endsWith('.tsx')).map((f) => `src/components/${f}`)) {
+    for (const m of read(rel).matchAll(/fixed inset-0 (z-\S+)/g)) assert.ok(modal > z(m[1]), `${rel}: ${m[1]} must be below the kit sheet layer`);
+  }
   assert.match(read('src/ui/Modal.tsx'), /MODAL_LAYER/);
 });
