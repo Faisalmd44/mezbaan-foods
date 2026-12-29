@@ -27,7 +27,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'inve
 export type ButtonSize = 'md' | 'lg' | 'xl' | 'icon';
 
 const BUTTON_BASE =
-  'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-semibold ' +
+  'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-semibold [&>svg]:shrink-0 ' +
   'disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress';
 
 export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
