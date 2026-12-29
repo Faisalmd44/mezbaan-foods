@@ -168,6 +168,8 @@ const KIT_FILES = [
   'src/components/MenuManageScreen.tsx',
   'src/components/AiAssistantModal.tsx',
   'src/components/BillDraftCard.tsx',
+  // Phase 7b
+  'src/components/VoiceListenPanel.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
