@@ -1,0 +1,56 @@
+// Minimal in-memory stand-ins for the browser APIs the storage code uses.
+// Import this before importing any app module.
+
+export class MemoryStorage {
+  private map = new Map<string, string>();
+  /** When set, setItem throws for this key (simulates storage-full errors). */
+  failOnKey: string | null = null;
+
+  get length(): number {
+    return this.map.size;
+  }
+  key(i: number): string | null {
+    return Array.from(this.map.keys())[i] ?? null;
+  }
+  getItem(key: string): string | null {
+    return this.map.has(key) ? (this.map.get(key) as string) : null;
+  }
+  setItem(key: string, value: string): void {
+    if (this.failOnKey !== null && key === this.failOnKey) {
+      throw new Error(`QuotaExceededError (simulated) for ${key}`);
+    }
+    this.map.set(key, String(value));
+  }
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+  clear(): void {
+    this.map.clear();
+  }
+  /** Snapshot of every key/value, for before/after comparisons. */
+  dump(): Record<string, string> {
+    return Object.fromEntries(this.map);
+  }
+}
+
+export const storage = new MemoryStorage();
+export const dispatchedEvents: string[] = [];
+
+const fakeWindow = {
+  localStorage: storage,
+  dispatchEvent: (ev: { type: string }) => {
+    dispatchedEvents.push(ev.type);
+    return true;
+  },
+  addEventListener: () => {},
+  removeEventListener: () => {}
+};
+
+Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+Object.defineProperty(globalThis, 'window', { value: fakeWindow, configurable: true, writable: true });
+
+export function resetEnv(): void {
+  storage.clear();
+  storage.failOnKey = null;
+  dispatchedEvents.length = 0;
+}

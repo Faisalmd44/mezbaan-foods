@@ -34,20 +34,18 @@ export const ROOM_DB_VERSION = 8;
 export const DB_VERSION_KEY = 'mezban_room_db_version';
 
 /**
- * Room Database initial seeding:
- * Seeds strictly MEZBAAN's official menu with rounded whole ₹10 prices and high-res photography.
+ * Seeds MEZBAAN's official menu (categories + menu items).
+ *
+ * SAFETY: this only ever writes the categories and menu-items keys.
+ * It never touches bills, khata, purchases, staff or any other record.
+ * The `destructive` flag is kept for call-site compatibility; seeding
+ * always overwrites the menu and categories, which is what the
+ * "Restore Official Menu" action asks for.
  */
-export function seedMenu(destructive: boolean = false): {
+export function seedMenu(_destructive: boolean = false): {
   categories: Category[];
   menuItems: MenuItem[];
 } {
-  if (destructive) {
-    localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
-    localStorage.removeItem(STORAGE_KEYS.MENU_ITEMS);
-    localStorage.removeItem(STORAGE_KEYS.BILLS);
-    localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify([]));
-  }
-
   localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
   localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
   localStorage.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
@@ -59,34 +57,23 @@ export function seedMenu(destructive: boolean = false): {
 }
 
 /**
- * Fallback to destructive migration:
- * Triggered automatically when Room Database version bumps,
- * or when old schema/demo items are detected.
- */
-export function fallbackToDestructiveMigration(): void {
-  console.info('[Room DB] Executing fallbackToDestructiveMigration for MEZBAAN official menu with imageUrls and rounded prices...');
-  seedMenu(true);
-}
-
-/**
- * Ensures database version is synchronized.
- * If outdated, missing, or contains old categories/items/missing imageUrls, applies fallbackToDestructiveMigration.
+ * Non-destructive schema check, run before menu reads.
+ *
+ * - Fresh install (no menu/category data): seed the official menu.
+ * - Existing data: never wiped. Renamed, deleted or custom menu items,
+ *   missing images and old versions are all preserved as-is.
+ * - Bills and every other ledger are never touched here.
  */
 export function checkAndMigrateDatabase(): void {
   const currentVersion = parseInt(localStorage.getItem(DB_VERSION_KEY) || '0', 10);
-  const storedCats = localStorage.getItem(STORAGE_KEYS.CATEGORIES) || '';
-  const storedItems = localStorage.getItem(STORAGE_KEYS.MENU_ITEMS) || '';
+  const storedCats = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
+  const storedItems = localStorage.getItem(STORAGE_KEYS.MENU_ITEMS);
 
-  const isOldVersion = currentVersion < 6;
-  const hasOldComboCategory = storedCats.includes('Drinks & Combos');
-  const hasOldDemoBurger = storedItems.includes('Aloo Tikki Burger');
-  const missingNewItem = !storedItems.includes('American Chicken Burger') || !storedItems.includes('Campa Energy');
-  const missingDrinksCategory = !storedCats.includes('"name":"Drinks"');
-  const missingImageUrls = !storedItems.includes('imageUrl');
-
-  if (isOldVersion || hasOldComboCategory || hasOldDemoBurger || missingNewItem || missingDrinksCategory || missingImageUrls) {
-    fallbackToDestructiveMigration();
-    return;
+  if (storedCats === null) {
+    localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
+  }
+  if (storedItems === null) {
+    localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
   }
 
   // Version 7 migration: Round all menu item prices to nearest whole ₹10
@@ -514,50 +501,237 @@ export function createBillTransaction(
 }
 
 // --- DATA BACKUP & RESTORE UTILITIES ---
+
+/**
+ * Every ledger / business-data key that lives outside storage.ts.
+ * Field names match the Google Sheet backup payload so file backups
+ * and Sheet backups share one format.
+ */
+const BACKUP_DATA_KEYS: Record<string, { key: string; kind: 'array' | 'object' | 'string' }> = {
+  purchaseCatalog: { key: 'mezbaan_purchase_catalog_v1', kind: 'array' },
+  purchaseLedger: { key: 'mezbaan_daily_purchase_ledger_v1', kind: 'object' },
+  customerKhata: { key: 'mezbaan_customer_khata_tx', kind: 'array' },
+  staffKhata: { key: 'mezbaan_staff_khata_entries', kind: 'array' },
+  itemRecipes: { key: 'mezbaan_item_recipes_v1', kind: 'object' },
+  recipeRawUnits: { key: 'mezbaan_recipe_raw_units_v1', kind: 'array' },
+  salaryPayments: { key: 'mezbaan_staff_salary_payments', kind: 'array' },
+  attendance: { key: 'mezbaan_staff_attendance', kind: 'object' },
+  profitOverheadByMonth: { key: 'mezbaan_profit_overhead_by_month_v1', kind: 'object' },
+  profitOverheadLegacy: { key: 'mezbaan_profit_overhead_v1', kind: 'string' }
+};
+
+export const BACKUP_FORMAT_VERSION = 2;
+
+function readStoredValue(key: string, kind: 'array' | 'object' | 'string'): unknown {
+  const raw = localStorage.getItem(key);
+  if (raw === null) return undefined;
+  if (kind === 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function matchesKind(v: unknown, kind: 'array' | 'object' | 'string'): boolean {
+  if (kind === 'array') return Array.isArray(v);
+  if (kind === 'object') return isPlainObject(v);
+  return typeof v === 'string';
+}
+
+function buildAttendanceByName(
+  attendance: unknown,
+  staff: Staff[]
+): Record<string, Record<string, string>> | undefined {
+  if (!isPlainObject(attendance)) return undefined;
+  const idToName: Record<string, string> = {};
+  for (const s of staff) {
+    if (s && s.id !== undefined && s.name) idToName[String(s.id)] = String(s.name).trim().toLowerCase();
+  }
+  const byName: Record<string, Record<string, string>> = {};
+  for (const [dateKey, dayMap] of Object.entries(attendance)) {
+    if (!isPlainObject(dayMap)) continue;
+    byName[dateKey] = {};
+    for (const [sid, status] of Object.entries(dayMap)) {
+      const name = idToName[String(sid)];
+      if (name && typeof status === 'string') byName[dateKey][name] = status;
+    }
+  }
+  return byName;
+}
+
+/**
+ * Full backup of all business data on this device:
+ * menu, categories, staff, bills, GST settings, low-stock threshold,
+ * customer khata, staff khata, salary payments, attendance,
+ * purchases, recipes and monthly overheads.
+ */
 export function exportAppDataJSON(): string {
-  const payload = {
-    version: 1,
+  const staff = getStaffList();
+  const payload: Record<string, unknown> = {
+    version: BACKUP_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     categories: getCategories(),
     menuItems: getMenuItems(),
-    staff: getStaffList(),
+    staff,
     bills: getBills(),
     gstEnabled: getGstEnabled(),
     gstRate: getGstRate(),
-    gstin: getRestaurantGstin()
+    gstin: getRestaurantGstin(),
+    lowStockThreshold: getLowStockThreshold()
   };
+  for (const [field, { key, kind }] of Object.entries(BACKUP_DATA_KEYS)) {
+    const value = readStoredValue(key, kind);
+    if (value !== undefined) payload[field] = value;
+  }
+  const byName = buildAttendanceByName(payload.attendance, staff);
+  if (byName) payload.attendanceByName = byName;
   return JSON.stringify(payload, null, 2);
 }
 
+/**
+ * Restores a backup (file export or Google Sheet backup, any version).
+ *
+ * Atomic: the whole backup is validated first. If anything is invalid,
+ * nothing is written. If a write fails part-way (e.g. storage full),
+ * every key is rolled back to its value before the restore.
+ *
+ * Keys missing from the backup are left unchanged on the device.
+ * Returns true only if the full restore was applied.
+ */
 export function importAppDataJSON(jsonStr: string): boolean {
+  let data: unknown;
   try {
-    const data = JSON.parse(jsonStr);
-    if (!data || typeof data !== "object") return false;
-    
-    if (Array.isArray(data.categories)) {
-      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(data.categories));
-    }
-    if (Array.isArray(data.menuItems)) {
-      localStorage.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(data.menuItems));
-    }
-    if (Array.isArray(data.staff)) {
-      localStorage.setItem(STORAGE_KEYS.STAFF, JSON.stringify(data.staff));
-    }
-    if (Array.isArray(data.bills)) {
-      localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(deduplicateBills(data.bills)));
-    }
-    if (typeof data.gstEnabled === "boolean") {
-      setGstEnabled(data.gstEnabled);
-    }
-    if (typeof data.gstRate === "number") {
-      setGstRate(data.gstRate);
-    }
-    if (typeof data.gstin === "string") {
-      setGstin(data.gstin);
-    }
-    return true;
+    data = JSON.parse(jsonStr);
   } catch (e) {
-    console.error("Failed to import data:", e);
+    console.error('Restore rejected: backup is not valid JSON', e);
     return false;
   }
+  if (!isPlainObject(data)) return false;
+
+  // 1. Validate and build the full write plan before touching storage.
+  const plan = new Map<string, string>();
+  const fail = (reason: string): false => {
+    console.error(`Restore rejected: ${reason}`);
+    return false;
+  };
+
+  const arrayFields: [string, string][] = [
+    ['categories', STORAGE_KEYS.CATEGORIES],
+    ['menuItems', STORAGE_KEYS.MENU_ITEMS],
+    ['staff', STORAGE_KEYS.STAFF]
+  ];
+  for (const [field, key] of arrayFields) {
+    if (data[field] === undefined) continue;
+    if (!Array.isArray(data[field])) return fail(`"${field}" must be a list`);
+    plan.set(key, JSON.stringify(data[field]));
+  }
+  if (data.bills !== undefined) {
+    if (!Array.isArray(data.bills)) return fail('"bills" must be a list');
+    plan.set(STORAGE_KEYS.BILLS, JSON.stringify(deduplicateBills(data.bills)));
+  }
+
+  if (data.gstEnabled !== undefined) {
+    if (typeof data.gstEnabled !== 'boolean') return fail('"gstEnabled" must be true/false');
+    const v = data.gstEnabled ? 'true' : 'false';
+    plan.set(STORAGE_KEYS.GST_ENABLED, v);
+    plan.set('mezban_apply_gst', v);
+  }
+  let restoredGstRate: number | undefined;
+  if (data.gstRate !== undefined) {
+    if (typeof data.gstRate !== 'number' || !isFinite(data.gstRate)) return fail('"gstRate" must be a number');
+    restoredGstRate = Math.max(0, Math.min(100, Math.round(data.gstRate * 100) / 100));
+    const v = restoredGstRate.toString();
+    for (const k of [STORAGE_KEYS.GST_RATE, 'mezban_gst_percentage', 'gst_percentage', 'gst_rate']) plan.set(k, v);
+  }
+  let restoredGstin: string | undefined;
+  if (data.gstin !== undefined) {
+    if (typeof data.gstin !== 'string') return fail('"gstin" must be text');
+    restoredGstin = data.gstin.trim().toUpperCase();
+    plan.set(STORAGE_KEYS.GSTIN, restoredGstin);
+    plan.set('mezban_gstin', restoredGstin);
+  }
+  if (data.lowStockThreshold !== undefined) {
+    const n = data.lowStockThreshold;
+    if (typeof n !== 'number' || !isFinite(n) || n < 1) return fail('"lowStockThreshold" must be a number >= 1');
+    plan.set(STORAGE_KEYS.LOW_STOCK_THRESHOLD, String(Math.floor(n)));
+  }
+
+  for (const [field, { key, kind }] of Object.entries(BACKUP_DATA_KEYS)) {
+    if (field === 'attendance') continue; // merged with attendanceByName below
+    const value = data[field];
+    if (value === undefined) continue;
+    if (!matchesKind(value, kind)) return fail(`"${field}" has the wrong format`);
+    plan.set(key, kind === 'string' ? (value as string) : JSON.stringify(value));
+  }
+
+  // Attendance: keep ID-keyed records, and fill in name-keyed records
+  // (Sheet backups) by matching staff names. Uses the restored staff list
+  // when the backup has one, otherwise the staff currently on the device.
+  if (data.attendance !== undefined || data.attendanceByName !== undefined) {
+    if (data.attendance !== undefined && !isPlainObject(data.attendance)) return fail('"attendance" has the wrong format');
+    if (data.attendanceByName !== undefined && !isPlainObject(data.attendanceByName)) {
+      return fail('"attendanceByName" has the wrong format');
+    }
+    const restored: Record<string, Record<string, unknown>> = {};
+    if (isPlainObject(data.attendance)) {
+      for (const [dateKey, dayMap] of Object.entries(data.attendance)) {
+        if (isPlainObject(dayMap)) restored[dateKey] = { ...dayMap };
+      }
+    }
+    if (isPlainObject(data.attendanceByName)) {
+      const staffForMapping: Staff[] = Array.isArray(data.staff) ? (data.staff as Staff[]) : getStaffList();
+      const nameToId: Record<string, number> = {};
+      for (const s of staffForMapping) {
+        if (s && s.name && s.id !== undefined) nameToId[String(s.name).trim().toLowerCase()] = Number(s.id);
+      }
+      for (const [dateKey, nameMap] of Object.entries(data.attendanceByName)) {
+        if (!isPlainObject(nameMap)) continue;
+        if (!restored[dateKey]) restored[dateKey] = {};
+        for (const [name, status] of Object.entries(nameMap)) {
+          const id = nameToId[String(name).trim().toLowerCase()];
+          if (id !== undefined) restored[dateKey][String(id)] = status;
+        }
+      }
+    }
+    plan.set(BACKUP_DATA_KEYS.attendance.key, JSON.stringify(restored));
+  }
+
+  if (plan.size === 0) return fail('no recognizable Mezbaan data in backup');
+
+  // 2. Snapshot current values, then write. Roll back on any failure.
+  const snapshot = new Map<string, string | null>();
+  for (const key of plan.keys()) snapshot.set(key, localStorage.getItem(key));
+  try {
+    for (const [key, value] of plan) localStorage.setItem(key, value);
+  } catch (e) {
+    console.error('Restore failed while writing; rolling back all changes', e);
+    for (const [key, previous] of snapshot) {
+      try {
+        if (previous === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, previous);
+      } catch (rollbackErr) {
+        console.error(`Rollback failed for ${key}`, rollbackErr);
+      }
+    }
+    return false;
+  }
+
+  // 3. Notify listeners, as the individual save* functions do.
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    if (typeof data.gstEnabled === 'boolean') {
+      window.dispatchEvent(new CustomEvent('mezban_gst_enabled_changed', { detail: { enabled: data.gstEnabled } }));
+    }
+    if (restoredGstRate !== undefined) {
+      window.dispatchEvent(new CustomEvent('mezban_gst_rate_changed', { detail: { rate: restoredGstRate } }));
+    }
+    if (restoredGstin !== undefined) {
+      window.dispatchEvent(new CustomEvent('mezban_gstin_changed', { detail: { gstin: restoredGstin } }));
+    }
+  }
+  return true;
 }
