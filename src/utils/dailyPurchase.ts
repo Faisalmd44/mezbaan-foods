@@ -1,3 +1,4 @@
+import { appendAuditThrottled } from '../audit/audit';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -77,6 +78,7 @@ export function loadPurchaseCatalog(): PurchaseCatalogItem[] {
 
 export function savePurchaseCatalog(list: PurchaseCatalogItem[]): void {
   kv.setItem(CATALOG_KEY, JSON.stringify(list));
+  appendAuditThrottled('purchase.catalog', 60_000, 'purchase.catalog.edit', { details: { items: list.length } });
 }
 
 export function loadPurchaseLedger(): DailyPurchaseLedger {
@@ -88,6 +90,13 @@ export function loadPurchaseLedger(): DailyPurchaseLedger {
   }
 }
 
+/** Saved on every keystroke, so the audit log gets at most one 'edited' entry per day's ledger per minute. */
 export function savePurchaseLedger(ledger: DailyPurchaseLedger): void {
+  const before = loadPurchaseLedger();
   kv.setItem(LEDGER_KEY, JSON.stringify(ledger));
+  for (const date of new Set([...Object.keys(before), ...Object.keys(ledger)])) {
+    if (JSON.stringify(before[date] ?? null) !== JSON.stringify(ledger[date] ?? null)) {
+      appendAuditThrottled(`purchase.${date}`, 60_000, 'purchase.edit', { target: date });
+    }
+  }
 }

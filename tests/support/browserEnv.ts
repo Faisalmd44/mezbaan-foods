@@ -40,9 +40,18 @@ export class MemoryStorage {
   clear(): void {
     this.map.clear();
   }
-  /** Snapshot of every key/value, for before/after comparisons. */
+  /**
+   * Snapshot of every key/value, for before/after comparisons. The audit log
+   * is left out: failed actions are expected to add an entry there.
+   */
   dump(): Record<string, string> {
-    return Object.fromEntries(this.map);
+    return Object.fromEntries([...this.map].filter(([k]) => k !== 'mezbaan_audit_log'));
+  }
+
+  /** Actions recorded in the audit log. */
+  auditActions(): string[] {
+    const raw = this.map.get('mezbaan_audit_log');
+    return raw ? JSON.parse(raw).map((e: { action: string }) => e.action) : [];
   }
 }
 

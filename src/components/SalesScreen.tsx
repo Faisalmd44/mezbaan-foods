@@ -1,4 +1,5 @@
 import { deleteBillRecord, createKhataRecoveryBill } from '../data/storage';
+import { authController } from '../auth/authController';
 import { loadOverheadByMonth, saveOverheadByMonth } from '../data/overhead';
 import {
   loadPurchaseCatalog,
@@ -662,7 +663,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                                   </span>
                                   <button
                                     type="button"
-                                    onClick={() => {
+                                    onClick={async () => {
+                                      if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
                                       deleteCustomerKhataTx(tx.id);
                                       setCustTxs(loadCustomerKhata());
                                     }}
@@ -676,7 +678,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
 
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
+                                if (!(await authController.requirePermission('khata.delete', 'clearing a khata account'))) return;
                                 if (window.confirm(`Clear all Khata history for ${cust.displayName}?`)) {
                                   clearCustomerAccount(cust.displayName);
                                   setCustTxs(loadCustomerKhata());
@@ -795,10 +798,11 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
                             const amt = parseFloat(modalAmount);
                             const cleanName = modalCustName.trim();
                             if (!cleanName || isNaN(amt) || amt <= 0) return;
+                            if (!(await authController.requirePermission('khata.customer', 'customer khata'))) return;
                             const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
                             addCustomerKhataTx(
                               cleanName,
@@ -1342,6 +1346,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           ))}
         </div>
 
+      {/* Phase 3: profit and partner share are Admin-only (reports.profit) */}
+      {authController.can('reports.profit') && (<>
       {/* Net Profit & Partner 5% Share Card (Auto-updates with Today / Week / Month / All Time filter) */}
       <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs mb-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -1481,6 +1487,8 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
           </div>
         )}
       </div>
+
+      </>)}
 
       {/* Recharts Bar Chart Card: Revenue Per Day for Current Week */}
       <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 sm:p-5 shadow-xs mb-5">

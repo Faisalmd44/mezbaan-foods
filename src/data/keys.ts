@@ -31,6 +31,11 @@ export const KEYS = {
   OVERHEAD_BY_MONTH: 'mezbaan_profit_overhead_by_month_v1',
   OVERHEAD_LEGACY: 'mezbaan_profit_overhead_v1',
 
+  // Phase 3. Credentials (PIN hashes, lockout) are never put in backups.
+  STAFF_CREDENTIALS: 'mezbaan_staff_credentials',
+  // Append-only audit log (exported in file backups; never restored over).
+  AUDIT_LOG: 'mezbaan_audit_log',
+
   // Older menu copies some devices still have; read-only, used to match
   // recipes for bills of renamed items.
   MENU_ITEMS_OLD_COPIES: ['mezbaan_menu_items', 'mezbaan_menu_items_v1'] as const,

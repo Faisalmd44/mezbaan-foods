@@ -11,7 +11,7 @@ import { runReadSwitch, canStartOnLocalStorage, type ReadSwitchDeps } from '../s
 import type { SqliteMirror } from '../src/data/sqlite/mirror';
 import { createBillTransaction, getBills, exportAppDataJSON, restoreAppDataJSON } from '../src/data/storage';
 import { setDarkMode } from '../src/data/devicePrefs';
-import { schemaBatches } from '../src/data/sqlite/schema';
+import { schemaBatches, SCHEMA_VERSION } from '../src/data/sqlite/schema';
 
 beforeEach(() => {
   resetEnv();
@@ -168,7 +168,7 @@ test('a v1 database (Phase 2b/2c) is upgraded: ls_copy added as current, nothing
   await m.migrate(); // safe to run twice
   const [row] = await driver.query<any>('SELECT key, raw_value, hash, ls_copy FROM docs');
   assert.deepEqual({ ...row }, { key: 'mezban_gst_rate', raw_value: '5', hash: 'h:1', ls_copy: 'current' });
-  assert.equal(await m.getMeta('schema_version'), '2');
+  assert.equal(await m.getMeta('schema_version'), String(SCHEMA_VERSION));
   assert.equal(await m.getMeta('import_status'), 'verified');
   assert.ok(schemaBatches().length > 0);
 });

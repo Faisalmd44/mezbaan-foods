@@ -88,10 +88,10 @@ test('write listeners see each write with its key; listener errors do not break 
   off(); offBad();
   addCustomerKhataTx('Zaid', 'UDHAAR', 100, '');
 
-  assert.equal(seen.length, 2);
-  assert.equal(seen[0][0], KEYS.CUSTOMER_KHATA);
+  // khata write, its audit entry, then the removal
+  assert.deepEqual(seen.map(([k]) => k), [KEYS.CUSTOMER_KHATA, KEYS.AUDIT_LOG, KEYS.CUSTOMER_KHATA]);
   assert.equal(JSON.parse(seen[0][1]!)[0].customerName, 'Zaid');
-  assert.deepEqual(seen[1], [KEYS.CUSTOMER_KHATA, null]);
+  assert.deepEqual(seen[2], [KEYS.CUSTOMER_KHATA, null]);
 });
 
 test('a failing adapter write throws and is not reported to listeners (restore can roll back)', () => {

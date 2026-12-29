@@ -23,6 +23,7 @@ import { exportAppDataJSON, restoreAppDataJSON, type RestoreResult,
   saveRestaurantGstin
 } from '../data/storage';
 import { bluetoothPrinterService } from '../utils/bluetoothPrinterService';
+import { authController } from '../auth/authController';
 import { getDarkMode, setDarkMode as saveDarkMode } from '../data/devicePrefs';
 
 function restoreFailureText(result: RestoreResult): string {
@@ -566,6 +567,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 if (!window.confirm("Restore all bills, menu, staff, attendance & khata from Google Sheet? Current device data will be replaced with cloud backup.")) {
                   return;
                 }
+                if (!(await authController.requirePermission('data.restore', 'restoring data'))) return;
                 setGoogleSheetUrl(targetUrl);
                 setIsSyncingSheet(true);
                 setSyncStatus({ ok: true, text: "Fetching backup from Google Sheet..." });
@@ -667,9 +669,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               type="file"
               accept=".json"
               className="hidden"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
+                if (!(await authController.requirePermission('data.restore', 'restoring data'))) {
+                  e.target.value = '';
+                  return;
+                }
                 const reader = new FileReader();
                 reader.onload = (ev) => {
                   const content = ev.target?.result as string;

@@ -39,6 +39,7 @@ interface StaffScreenProps {
 }
 
 import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
+import { authController } from '../auth/authController';
 import {
   loadSalaryPayments,
   saveSalaryPayments,
@@ -125,10 +126,11 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     setError(null);
   };
 
-  const handleAddKhataSubmit = (e: React.FormEvent) => {
+  const handleAddKhataSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(khataAmount);
     if (isNaN(amt) || amt <= 0) return;
+    if (!(await authController.requirePermission('staff.khata.add', 'adding staff food / advance'))) return;
     const st = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
     if (!st) return;
 
@@ -140,7 +142,9 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     setKhataNote('');
   };
 
-  const handleMarkAttendance = (staffId: number, status: AttendanceStatus) => {
+  const handleMarkAttendance = async (staffId: number, status: AttendanceStatus) => {
+    const own = staffId === currentStaff.id && authController.can('attendance.own');
+    if (!own && !(await authController.requirePermission('attendance.all', 'marking attendance'))) return;
     setAttendance((prev) => {
       const dayRecords = { ...(prev[selectedDate] || {}) };
       if (dayRecords[staffId] === status) {
@@ -157,9 +161,11 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     });
   };
 
-  const markAllPresent = () => {
+  const markAllPresent = async () => {
+    if (!(await authController.requirePermission('attendance.all', 'marking attendance for everyone'))) return;
     setAttendance((prev) => {
-      const dayRecords: Record<number, AttendanceStatus> = {};
+      // Adds to the day's records (keeps entries of staff not shown in this list).
+      const dayRecords: Record<number, AttendanceStatus> = { ...(prev[selectedDate] || {}) };
       for (const s of staffList) {
         dayRecords[s.id] = 'PRESENT';
       }
@@ -669,7 +675,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                                 <span className="font-bold text-[#1E1E24]">₹{formatPrice(entry.amount)}</span>
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
+                                    if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
                                     deleteStaffKhataEntry(entry.id);
                                     setKhataEntries(loadStaffKhata());
                                   }}
@@ -683,7 +690,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
+                              if (!(await authController.requirePermission('khata.delete', 'clearing khata entries'))) return;
                               if (window.confirm(`Settle & clear all ${khataMonth} Khata entries for ${s.name}?`)) {
                                 clearStaffMonthKhata(s.id, khataMonth);
                                 setKhataEntries(loadStaffKhata());
@@ -880,7 +888,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                             </span>
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={async () => {
+                                if (!(await authController.requirePermission('salary.manage', 'undoing a salary payment'))) return;
                                 const updated = salaryPayments.filter((p) => p.id !== paidRec.id);
                                 setSalaryPayments(updated);
                                 saveSalaryPayments(updated);
@@ -893,7 +902,8 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => {
+                            onClick={async () => {
+                              if (!(await authController.requirePermission('salary.manage', 'salary payments'))) return;
                               if (window.confirm(`Mark ₹${formatPrice(netPayable)} salary PAID to ${s.name} for ${salaryMonth}?`)) {
                                 const rec: SalaryPaymentRecord = {
                                   id: `sal_${Date.now()}_${s.id}`,

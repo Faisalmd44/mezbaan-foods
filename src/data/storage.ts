@@ -12,6 +12,7 @@ import {
 import { INITIAL_CATEGORIES, INITIAL_MENU_ITEMS, INITIAL_STAFF } from './initialData';
 import { formatDateForBillId } from '../utils/format';
 import { kv } from './persistence';
+import { appendAudit, loadAuditLog } from '../audit/audit';
 import { KEYS } from './keys';
 
 const STORAGE_KEYS = KEYS;
@@ -37,9 +38,11 @@ export function seedMenu(_destructive: boolean = false): {
   categories: Category[];
   menuItems: MenuItem[];
 } {
+  const hadMenu = kv.getItem(STORAGE_KEYS.MENU_ITEMS) !== null;
   kv.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(INITIAL_CATEGORIES));
   kv.setItem(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(INITIAL_MENU_ITEMS));
   kv.setItem(DB_VERSION_KEY, ROOM_DB_VERSION.toString());
+  if (hadMenu) appendAudit('menu.reset', { details: { items: INITIAL_MENU_ITEMS.length } });
 
   return {
     categories: INITIAL_CATEGORIES,
@@ -94,8 +97,10 @@ export function getGstEnabled(): boolean {
 }
 
 export function saveGstEnabled(enabled: boolean): void {
+  const before = getGstEnabled();
   kv.setItem(STORAGE_KEYS.GST_ENABLED, enabled ? 'true' : 'false');
   kv.setItem(KEYS.GST_ENABLED_LEGACY, enabled ? 'true' : 'false');
+  if (before !== enabled) appendAudit('settings.change', { target: 'gstEnabled', details: { from: before, to: enabled } });
   window.dispatchEvent(new CustomEvent('mezban_gst_enabled_changed', { detail: { enabled } }));
 }
 
@@ -111,9 +116,11 @@ export function getGstRate(): number {
 }
 
 export function saveGstRate(rate: number): void {
+  const before = getGstRate();
   const clamped = Math.max(0, Math.min(100, Math.round(rate * 100) / 100));
   kv.setItem(STORAGE_KEYS.GST_RATE, clamped.toString());
   for (const legacyKey of KEYS.GST_RATE_LEGACY) kv.setItem(legacyKey, clamped.toString());
+  if (before !== clamped) appendAudit('settings.change', { target: 'gstRate', details: { from: before, to: clamped } });
   window.dispatchEvent(new CustomEvent('mezban_gst_rate_changed', { detail: { rate: clamped } }));
 }
 
@@ -125,9 +132,11 @@ export function getRestaurantGstin(): string {
 }
 
 export function saveRestaurantGstin(gstin: string): void {
+  const before = getRestaurantGstin();
   const trimmed = gstin.trim().toUpperCase();
   kv.setItem(STORAGE_KEYS.GSTIN, trimmed);
   kv.setItem(KEYS.GSTIN_LEGACY, trimmed);
+  if (before !== trimmed) appendAudit('settings.change', { target: 'gstin', details: { from: before, to: trimmed } });
   window.dispatchEvent(new CustomEvent('mezban_gstin_changed', { detail: { gstin: trimmed } }));
 }
 
@@ -188,7 +197,9 @@ export function getLowStockThreshold(): number {
 }
 
 export function saveLowStockThreshold(threshold: number): void {
+  const before = getLowStockThreshold();
   kv.setItem(STORAGE_KEYS.LOW_STOCK_THRESHOLD, threshold.toString());
+  if (before !== threshold) appendAudit('settings.change', { target: 'lowStockThreshold', details: { from: before, to: threshold } });
 }
 
 export function getStaffList(): Staff[] {
@@ -369,11 +380,16 @@ function deduplicateBills(list: any[]): BillWithItems[] {
 
 export function deleteBillRecord(billNumberOrId: string): BillWithItems[] {
   const target = String(billNumberOrId || "").trim();
-  const updated = getBills().filter((entry) => {
+  const all = getBills();
+  const removed = all.filter((entry) => String(entry.bill?.billNumber || '') === target || String(entry.bill?.id || '') === target);
+  const updated = all.filter((entry) => {
     const b = entry.bill ? entry.bill : (entry as any);
     return String(b.billNumber || "") !== target && String(b.id || "") !== target;
   });
   kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(updated));
+  for (const r of removed) {
+    appendAudit('bill.delete', { target: r.bill.billNumber, amount: r.bill.totalAmount, details: { paymentMode: r.bill.paymentMode, customer: r.bill.customerName } });
+  }
   window.dispatchEvent(new CustomEvent("mezbaan-bills-updated", { detail: updated }));
   return updated;
 }
@@ -435,6 +451,7 @@ export function createKhataRecoveryBill(
   };
   billsList.unshift(khataBill);
   kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(billsList));
+  appendAudit('bill.create', { target: billNumber, amount, details: { paymentMode, kind: 'khata-payment', customer: customerName } });
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('mezbaan-bills-updated', { detail: billsList }));
   }
@@ -522,6 +539,11 @@ export function createBillTransaction(
   const allBills = getBills();
   allBills.unshift({ bill, items: billItems });
   kv.setItem(STORAGE_KEYS.BILLS, JSON.stringify(allBills));
+  appendAudit('bill.create', {
+    target: billNumber,
+    amount: totalAmount,
+    details: { paymentMode, items: bill.itemCount, discount: discountAmount, tax: taxAmount, customer: bill.customerName }
+  });
 
   return {
     billNumber,
@@ -617,7 +639,11 @@ function buildAttendanceByName(
  * purchases, recipes and monthly overheads.
  */
 export function exportAppDataJSON(): string {
-  const staff = getStaffList();
+  // PINs are never exported: no plain `pin`, and credentials are stored elsewhere.
+  const staff = getStaffList().map((s) => {
+    const { pin: _pin, ...rest } = s;
+    return rest as Staff;
+  });
   const payload: Record<string, unknown> = {
     version: BACKUP_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
@@ -636,6 +662,8 @@ export function exportAppDataJSON(): string {
   }
   const byName = buildAttendanceByName(payload.attendance, staff);
   if (byName) payload.attendanceByName = byName;
+  // Read-only copy of the audit log. Restore never writes it back.
+  payload.auditLog = loadAuditLog();
   return JSON.stringify(payload, null, 2);
 }
 
@@ -716,6 +744,7 @@ export function restoreAppDataJSON(jsonStr: string): RestoreResult {
   const restored: string[] = [];
   const fail = (error: string): RestoreResult => {
     console.error(`Restore rejected: ${error}`);
+    appendAudit('data.restore.failed', { details: { error } });
     return { ok: false, error, warnings, restored: [] };
   };
 
@@ -866,6 +895,7 @@ export function restoreAppDataJSON(jsonStr: string): RestoreResult {
       }
     }
     const size = Math.round((plan.get(writingKey)?.length ?? 0) / 1024);
+    appendAudit('data.restore.failed', { details: { error: `could not save ${writingKey}` } });
     return {
       ok: false,
       error: `could not save "${writingKey}" (${size} KB): ${e?.message || e}${rollbackFailed.length ? ` — could not undo: ${rollbackFailed.join(', ')}` : ''}`,
@@ -886,6 +916,7 @@ export function restoreAppDataJSON(jsonStr: string): RestoreResult {
       window.dispatchEvent(new CustomEvent('mezban_gstin_changed', { detail: { gstin: restoredGstin } }));
     }
   }
+  appendAudit('data.restore', { details: { restored, warnings: warnings.length } });
   return { ok: true, warnings, restored };
 }
 
