@@ -104,6 +104,7 @@ test('every button size and the text field are at least 44px tall', () => {
   assert.ok(px(chipClass(), 'min-h') >= TOUCH_MIN_PX, 'chip height');
   assert.ok(px(SWITCH_HIT, 'min-h') >= TOUCH_MIN_PX && px(SWITCH_HIT, 'min-w') >= TOUCH_MIN_PX, 'switch tap area');
   assert.equal(TOUCH_MIN_PX, 44);
+  assert.ok(buttonClass().includes('[&>svg]:shrink-0'), 'button icons never get squeezed in narrow buttons');
 });
 
 test('amounts line up: numeric fields and badges use tabular figures', () => {
@@ -157,6 +158,7 @@ const KIT_FILES = [
   'src/components/PurchasePanel.tsx',
   'src/components/StockPanel.tsx',
   'src/components/SuppliersPanel.tsx',
+  'src/components/StaffScreen.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
