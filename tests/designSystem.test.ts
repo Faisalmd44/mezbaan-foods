@@ -157,6 +157,7 @@ const KIT_FILES = [
   'src/components/PurchasePanel.tsx',
   'src/components/StockPanel.tsx',
   'src/components/SuppliersPanel.tsx',
+  'src/components/StaffScreen.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {

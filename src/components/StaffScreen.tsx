@@ -1,33 +1,31 @@
-import React, { useState, useMemo } from 'react';
+// Staff screen: accounts, attendance, staff food / advance khata, salary.
+// Phase 6f: rebuilt with the kit. Rules live in src/staff/staffView.ts
+// (tested); saving, permissions and closed-day checks are unchanged.
+import React, { useMemo, useState } from 'react';
 import { Staff, StaffRole } from '../types';
 import {
-  loadStaffKhata,
-  addStaffKhataEntry,
-  deleteStaffKhataEntry,
-  clearStaffMonthKhata,
-  getTodayDateStr,
-  StaffKhataEntry
+  loadStaffKhata, addStaffKhataEntry, deleteStaffKhataEntry, clearStaffMonthKhata, getTodayDateStr, type StaffKhataEntry
 } from '../utils/staffKhata';
 import { formatPrice } from '../utils/format';
 import {
-  Users,
-  UserCheck,
-  Plus,
-  X,
-  Shield,
-  Lock,
-  ChefHat,
-  Wrench,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  XCircle,
-  Trash2,
-  Wallet,
-  Utensils,
-  Banknote,
-  Edit3
+  Banknote, Calendar, CheckCircle2, ChefHat, Clock, Pencil, Plus, Shield, Trash2, UserCheck, Users, Utensils, Wallet, Wrench, XCircle, ChevronDown, Lock, ArrowLeftRight
 } from 'lucide-react';
+import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
+import { authController } from '../auth/authController';
+import { allowChangeOn } from '../closing/guards';
+import { isDayClosed } from '../closing/dailyClosing';
+import {
+  loadSalaryPayments, saveSalaryPayments, loadAttendance, saveAttendance as saveAttendanceData,
+  type SalaryPaymentRecord, type AttendanceMap, type AttendanceStatus
+} from '../data/payroll';
+import {
+  ROLE_OPTIONS, dayCounts, markAllPresent as markAllPresentIn, monthAttendance, monthName, roleMeta, salaryFor, staffKhataMonth, toggleAttendance
+} from '../staff/staffView';
+import { Badge, Button, Card, Chip, EmptyState, Input, Modal, cn } from '../ui';
+import { FOCUS_RING, inputClass } from '../ui/styles';
+
+export { getRoleLabel } from '../staff/staffView';
+export type { AttendanceStatus };
 
 interface StaffScreenProps {
   staffList: Staff[];
@@ -38,49 +36,40 @@ interface StaffScreenProps {
   onDeleteStaff?: (staffId: number) => void;
 }
 
-import { syncFullBackupToGoogleSheet } from '../utils/googleSheetSync';
-import { authController } from '../auth/authController';
-import { allowChangeOn } from '../closing/guards';
-import { isDayClosed } from '../closing/dailyClosing';
-import {
-  loadSalaryPayments,
-  saveSalaryPayments,
-  loadAttendance,
-  saveAttendance as saveAttendanceData,
-  type SalaryPaymentRecord,
-  type AttendanceMap,
-  type AttendanceStatus
-} from '../data/payroll';
-
-export type { AttendanceStatus };
-
 function saveAttendance(data: AttendanceMap): void {
   saveAttendanceData(data);
   // Trigger background cloud backup so attendance is always synced to Google Sheet
   syncFullBackupToGoogleSheet().catch(() => {});
 }
 
-const ROLE_OPTIONS: { value: StaffRole; label: string; badgeClass: string }[] = [
-  { value: 'CASHIER', label: 'Cashier', badgeClass: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { value: 'FOOD_MAKER', label: 'Food Maker', badgeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
-  { value: 'KITCHEN_HELPER', label: 'Kitchen Helper', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-  { value: 'WORKER', label: 'Worker', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { value: 'ADMIN', label: 'Admin', badgeClass: 'bg-purple-50 text-purple-700 border-purple-200' },
+const rupees = (n: number) => `₹${formatPrice(n)}`;
+
+type Tab = 'ACCOUNTS' | 'ATTENDANCE' | 'KHATA' | 'SALARY';
+
+function RoleIcon({ role }: { role: StaffRole }) {
+  if (role === 'ADMIN') return <Shield className="h-5 w-5 text-brand" />;
+  if (role === 'FOOD_MAKER' || role === 'KITCHEN_HELPER') return <ChefHat className="h-5 w-5 text-brand" />;
+  if (role === 'WORKER') return <Wrench className="h-5 w-5 text-success" />;
+  return <Users className="h-5 w-5 text-muted" />;
+}
+
+function RoleBadge({ role }: { role: StaffRole }) {
+  const m = roleMeta(role);
+  return (
+    <Badge tone={m.tone} size="sm">
+      {m.label}
+    </Badge>
+  );
+}
+
+const ATTENDANCE_CHOICES: { status: AttendanceStatus; label: string; icon: React.FC<{ className?: string }>; on: string }[] = [
+  { status: 'PRESENT', label: 'Present', icon: CheckCircle2, on: 'border-success bg-success-soft text-success' },
+  { status: 'HALF_DAY', label: 'Half day', icon: Clock, on: 'border-warning bg-warning-soft text-warning' },
+  { status: 'ABSENT', label: 'Absent', icon: XCircle, on: 'border-danger bg-danger-soft text-danger' },
 ];
 
-export const getRoleLabel = (role: StaffRole): string => {
-  return ROLE_OPTIONS.find((r) => r.value === role)?.label || role;
-};
-
-export const StaffScreen: React.FC<StaffScreenProps> = ({
-  staffList,
-  currentStaff,
-  onSwitchStaff,
-  onAddStaff,
-  onUpdateStaff,
-  onDeleteStaff
-}) => {
-  const [activeTab, setActiveTab] = useState<'ACCOUNTS' | 'ATTENDANCE' | 'KHATA' | 'SALARY'>('ACCOUNTS');
+export const StaffScreen: React.FC<StaffScreenProps> = ({ staffList, currentStaff, onSwitchStaff, onAddStaff, onUpdateStaff, onDeleteStaff }) => {
+  const [activeTab, setActiveTab] = useState<Tab>('ACCOUNTS');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [name, setName] = useState('');
   const [pin, setPin] = useState('');
@@ -107,16 +96,25 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
   const [khataAmount, setKhataAmount] = useState<string>('');
   const [khataNote, setKhataNote] = useState<string>('');
   const [khataDate, setKhataDate] = useState<string>(() => getTodayDateStr());
+  const [khataError, setKhataError] = useState<string | null>(null);
   const [expandedStaffId, setExpandedStaffId] = useState<number | null>(null);
 
-  const handleSaveStaff = (e: React.FormEvent) => {
-    e.preventDefault();
+  const staffIds = useMemo(() => staffList.map((s) => s.id), [staffList]);
+
+  const openTab = (tab: Tab) => {
+    // Same refresh as before when opening these tabs.
+    if (tab === 'KHATA' || tab === 'SALARY') setKhataEntries(loadStaffKhata());
+    if (tab === 'SALARY') setSalaryPayments(loadSalaryPayments());
+    setActiveTab(tab);
+  };
+
+  const handleSaveStaff = (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!name.trim()) {
       setError('Please provide a staff/worker name');
       return;
     }
     const finalPin = pin.trim() || '0000';
-
     const salNum = parseFloat(monthlySalary);
     onAddStaff(name.trim(), finalPin, role, joiningDate || undefined, !isNaN(salNum) && salNum > 0 ? salNum : 0);
     setShowAddDialog(false);
@@ -128,15 +126,31 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     setError(null);
   };
 
-  const handleAddKhataSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const openEdit = (s: Staff, blankSalary = false) => {
+    setEditingStaff(s);
+    setEditJoiningDate(s.joiningDate || getTodayDateStr());
+    setEditMonthlySalary(!blankSalary && s.monthlySalary ? String(s.monthlySalary) : '');
+  };
+
+  const openKhata = (type: 'ADVANCE' | 'FOOD', staffId?: number) => {
+    setKhataType(type);
+    setKhataStaffId(staffId ?? staffList[0]?.id ?? 1);
+    setKhataDate(getTodayDateStr());
+    setKhataError(null);
+    setShowKhataModal(true);
+  };
+
+  const handleAddKhataSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const amt = parseFloat(khataAmount);
-    if (isNaN(amt) || amt <= 0) return;
+    if (isNaN(amt) || amt <= 0) {
+      setKhataError('Enter an amount above ₹0.');
+      return;
+    }
     if (!(await authController.requirePermission('staff.khata.add', 'adding staff food / advance'))) return;
     if (!(await allowChangeOn(khataDate, 'a staff khata entry'))) return; // Phase 4e
     const st = staffList.find((s) => s.id === Number(khataStaffId)) || staffList[0];
     if (!st) return;
-
     const desc = khataNote.trim() || (khataType === 'ADVANCE' ? 'Cash Advance' : 'Staff Food');
     addStaffKhataEntry(st.id, st.name, khataType, amt, desc, khataDate);
     setKhataEntries(loadStaffKhata());
@@ -150,16 +164,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     if (!own && !(await authController.requirePermission('attendance.all', 'marking attendance'))) return;
     if (!(await allowChangeOn(selectedDate, 'attendance'))) return;
     setAttendance((prev) => {
-      const dayRecords = { ...(prev[selectedDate] || {}) };
-      if (dayRecords[staffId] === status) {
-        delete dayRecords[staffId];
-      } else {
-        dayRecords[staffId] = status;
-      }
-      const updated: AttendanceMap = {
-        ...prev,
-        [selectedDate]: dayRecords
-      };
+      const updated = toggleAttendance(prev, selectedDate, staffId, status);
       saveAttendance(updated);
       return updated;
     });
@@ -169,1046 +174,627 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({
     if (!(await authController.requirePermission('attendance.all', 'marking attendance for everyone'))) return;
     if (!(await allowChangeOn(selectedDate, 'attendance'))) return;
     setAttendance((prev) => {
-      // Adds to the day's records (keeps entries of staff not shown in this list).
-      const dayRecords: Record<number, AttendanceStatus> = { ...(prev[selectedDate] || {}) };
-      for (const s of staffList) {
-        dayRecords[s.id] = 'PRESENT';
-      }
-      const updated: AttendanceMap = {
-        ...prev,
-        [selectedDate]: dayRecords
-      };
+      const updated = markAllPresentIn(prev, selectedDate, staffIds);
       saveAttendance(updated);
       return updated;
     });
   };
 
-  const selectedMonthPrefix = selectedDate.slice(0, 7);
+  const deleteKhataEntry = async (entry: StaffKhataEntry) => {
+    if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
+    if (!(await allowChangeOn(entry.dateStr, 'deleting a khata entry'))) return;
+    const extra = entry.billNumber ? ` This also removes its bill ${entry.billNumber}.` : '';
+    if (!window.confirm(`Delete ${entry.type === 'FOOD' ? 'food' : 'advance'} ${rupees(entry.amount)} for ${entry.staffName}?${extra}`)) return;
+    deleteStaffKhataEntry(entry.id);
+    setKhataEntries(loadStaffKhata());
+  };
 
-  const monthlyStats = useMemo(() => {
-    const stats: Record<number, { present: number; halfDay: number; absent: number }> = {};
-    for (const s of staffList) {
-      stats[s.id] = { present: 0, halfDay: 0, absent: 0 };
+  const settleMonth = async (s: Staff, entries: StaffKhataEntry[], total: number) => {
+    if (!(await authController.requirePermission('khata.delete', 'clearing khata entries'))) return;
+    const closedDay = entries.map((x) => x.dateStr).find((d) => isDayClosed(d));
+    if (closedDay && !(await allowChangeOn(closedDay, 'clearing khata entries'))) return;
+    if (window.confirm(`Settle & clear all ${khataMonth} Khata entries for ${s.name} (${rupees(total)})?`)) {
+      clearStaffMonthKhata(s.id, khataMonth);
+      setKhataEntries(loadStaffKhata());
     }
-    for (const [dateKey, dayMap] of Object.entries(attendance)) {
-      if (!dateKey.startsWith(selectedMonthPrefix)) continue;
-      for (const [idStr, status] of Object.entries(dayMap)) {
-        const id = Number(idStr);
-        if (!stats[id]) stats[id] = { present: 0, halfDay: 0, absent: 0 };
-        if (status === 'PRESENT') stats[id].present += 1;
-        else if (status === 'HALF_DAY') stats[id].halfDay += 1;
-        else if (status === 'ABSENT') stats[id].absent += 1;
-      }
-    }
-    return stats;
-  }, [attendance, staffList, selectedMonthPrefix]);
+  };
 
-  const monthKhataSummary = useMemo(() => {
-    const byStaff: Record<number, { foodTotal: number; advanceTotal: number; grandTotal: number; entries: StaffKhataEntry[] }> = {};
-    for (const s of staffList) {
-      byStaff[s.id] = { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
-    }
-    for (const entry of khataEntries) {
-      if (!entry.dateStr.startsWith(khataMonth)) continue;
-      if (!byStaff[entry.staffId]) {
-        byStaff[entry.staffId] = { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
-      }
-      byStaff[entry.staffId].entries.push(entry);
-      if (entry.type === 'FOOD') byStaff[entry.staffId].foodTotal += entry.amount;
-      else byStaff[entry.staffId].advanceTotal += entry.amount;
-      byStaff[entry.staffId].grandTotal += entry.amount;
-    }
-    return byStaff;
-  }, [khataEntries, staffList, khataMonth]);
+  const markPaid = async (s: Staff, netPayable: number) => {
+    if (!(await authController.requirePermission('salary.manage', 'salary payments'))) return;
+    if (!(await allowChangeOn(getTodayDateStr(), 'a salary payment'))) return;
+    if (!window.confirm(`Mark ${rupees(netPayable)} salary PAID to ${s.name} for ${salaryMonth}?`)) return;
+    const rec: SalaryPaymentRecord = { id: `sal_${Date.now()}_${s.id}`, staffId: s.id, month: salaryMonth, netPaid: netPayable, paidDate: getTodayDateStr() };
+    const updated = [rec, ...salaryPayments.filter((p) => !(p.staffId === s.id && p.month === salaryMonth))];
+    setSalaryPayments(updated);
+    saveSalaryPayments(updated);
+  };
 
+  const undoPaid = async (rec: SalaryPaymentRecord) => {
+    if (!(await authController.requirePermission('salary.manage', 'undoing a salary payment'))) return;
+    if (!(await allowChangeOn(rec.paidDate, 'undoing a salary payment'))) return;
+    const updated = salaryPayments.filter((p) => p.id !== rec.id);
+    setSalaryPayments(updated);
+    saveSalaryPayments(updated);
+  };
+
+  const monthStats = useMemo(() => monthAttendance(attendance, staffIds, selectedDate.slice(0, 7)), [attendance, staffIds, selectedDate]);
+  const khataByStaff = useMemo(() => staffKhataMonth(khataEntries, staffIds, khataMonth), [khataEntries, staffIds, khataMonth]);
   const dayRecord = attendance[selectedDate] || {};
-  const presentCount = Object.values(dayRecord).filter((v) => v === 'PRESENT').length;
-  const halfDayCount = Object.values(dayRecord).filter((v) => v === 'HALF_DAY').length;
-  const absentCount = Object.values(dayRecord).filter((v) => v === 'ABSENT').length;
+  const counts = dayCounts(dayRecord);
+  const khataTotal = Object.values(khataByStaff).reduce((sum, k) => sum + k.total, 0);
+  const salaries = useMemo(
+    () => staffList.map((s) => ({ s, calc: salaryFor(s, salaryMonth, attendance, khataEntries), paid: salaryPayments.find((p) => p.staffId === s.id && p.month === salaryMonth) })),
+    [staffList, salaryMonth, attendance, khataEntries, salaryPayments]
+  );
+  const payableTotal = salaries.reduce((sum, r) => sum + (r.paid ? 0 : r.calc.baseSalary > 0 ? r.calc.netPayable : 0), 0);
+
+  const tabs: { id: Tab; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'ACCOUNTS', label: `Staff (${staffList.length})`, icon: Users },
+    { id: 'ATTENDANCE', label: 'Attendance', icon: Calendar },
+    { id: 'KHATA', label: 'Food / Adv', icon: Wallet },
+    { id: 'SALARY', label: 'Salary', icon: Banknote },
+  ];
+
+  const staffName = (s: Staff) => (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="truncate text-sm font-semibold text-ink">{s.name}</span>
+      <RoleBadge role={s.role} />
+    </span>
+  );
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 max-w-2xl mx-auto w-full pb-safe-nav">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-3">
-        <div>
-          <h2 className="text-xl font-bold text-[#1E1E24]">Staff & Khata</h2>
-          <p className="text-xs text-[#FF6B35] font-semibold mt-0.5">
-            Active: {currentStaff.name} ({getRoleLabel(currentStaff.role)})
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowAddDialog(true)}
-          className="py-2 px-3.5 bg-[#1E1E24] text-white rounded-xl text-xs font-bold hover:bg-black transition-all flex items-center gap-1.5 shadow-xs"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Staff</span>
-        </button>
-      </div>
-
-      {/* Sub-navigation Tabs */}
-      <div className="grid grid-cols-4 gap-1 bg-[#F4F5F7] p-1 rounded-xl border border-[#E2E4E8] mb-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab('ACCOUNTS')}
-          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
-            activeTab === 'ACCOUNTS'
-              ? 'bg-[#1E1E24] text-white shadow-2xs'
-              : 'text-[#6B6B75] hover:text-[#1E1E24]'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5 shrink-0" />
-          <span>Staff ({staffList.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('ATTENDANCE')}
-          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
-            activeTab === 'ATTENDANCE'
-              ? 'bg-[#1E1E24] text-white shadow-2xs'
-              : 'text-[#6B6B75] hover:text-[#1E1E24]'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5 shrink-0" />
-          <span>Attendance</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setKhataEntries(loadStaffKhata());
-            setActiveTab('KHATA');
-          }}
-          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
-            activeTab === 'KHATA'
-              ? 'bg-[#1E1E24] text-white shadow-2xs'
-              : 'text-[#6B6B75] hover:text-[#1E1E24]'
-          }`}
-        >
-          <Wallet className="w-3.5 h-3.5 shrink-0" />
-          <span>Food/Adv</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setKhataEntries(loadStaffKhata());
-            setSalaryPayments(loadSalaryPayments());
-            setActiveTab('SALARY');
-          }}
-          className={`py-2 px-1 rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 transition-all ${
-            activeTab === 'SALARY'
-              ? 'bg-[#1E1E24] text-white shadow-2xs'
-              : 'text-[#6B6B75] hover:text-[#1E1E24]'
-          }`}
-        >
-          <Banknote className="w-3.5 h-3.5 shrink-0" />
-          <span>Salary</span>
-        </button>
-      </div>
-
-      {activeTab === 'ACCOUNTS' && (
-        <div className="space-y-2.5">
-          {staffList.map((s) => {
-            const isCurrent = s.id === currentStaff.id;
-            const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
-            return (
-              <div
-                key={s.id}
-                onClick={() => onSwitchStaff(s)}
-                className={`rounded-2xl border p-4 flex items-center justify-between cursor-pointer transition-all ${
-                  isCurrent
-                    ? 'bg-[#1E1E24] text-white border-[#1E1E24] shadow-md'
-                    : 'bg-white text-[#1E1E24] border-[#E2E4E8] hover:border-neutral-400'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                      isCurrent ? 'bg-white/10 text-white' : 'bg-[#F8F9FA] text-[#1E1E24]'
-                    }`}
-                  >
-                    {s.role === 'ADMIN' ? (
-                      <Shield className="w-5 h-5 text-[#FF6B35]" />
-                    ) : s.role === 'FOOD_MAKER' || s.role === 'KITCHEN_HELPER' ? (
-                      <ChefHat className="w-5 h-5 text-[#FF6B35]" />
-                    ) : s.role === 'WORKER' ? (
-                      <Wrench className="w-5 h-5 text-emerald-600" />
-                    ) : (
-                      <Users className="w-5 h-5 text-[#6B6B75]" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-sm leading-tight">{s.name}</h4>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          isCurrent ? 'bg-white/15 text-white border-white/20' : roleMeta.badgeClass
-                        }`}
-                      >
-                        {roleMeta.label}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-xs block mt-0.5 ${
-                        isCurrent ? 'text-white/70' : 'text-[#6B6B75]'
-                      }`}
-                    >
-                      {s.joiningDate ? `Joined: ${s.joiningDate}` : `Designation: ${roleMeta.label}`}
-                      {s.monthlySalary && s.monthlySalary > 0 ? ` • ₹${formatPrice(s.monthlySalary)}/mo` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {onUpdateStaff && (
-                    <button
-                      type="button"
-                      title="Edit Joining Date & Salary"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingStaff(s);
-                        setEditJoiningDate(s.joiningDate || getTodayDateStr());
-                        setEditMonthlySalary(s.monthlySalary ? String(s.monthlySalary) : '');
-                      }}
-                      className={`p-1.5 rounded-lg border text-xs ${
-                        isCurrent
-                          ? 'bg-white/10 text-white border-white/20 hover:bg-white/20'
-                          : 'bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8] hover:border-neutral-400'
-                      }`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {isCurrent ? (
-                    <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FF6B35]/20 text-[#FF6B35] text-xs font-bold">
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>Active</span>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className="text-xs font-semibold text-[#6B6B75] bg-[#F8F9FA] border border-[#E2E4E8] px-3 py-1.5 rounded-lg hover:text-[#1E1E24]"
-                      >
-                        Switch
-                      </button>
-                      {onDeleteStaff && s.role !== 'ADMIN' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (window.confirm(`Remove ${s.name} from staff list?`)) {
-                              onDeleteStaff(s.id);
-                            }
-                          }}
-                          title="Delete Staff"
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 border border-transparent hover:border-red-200"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {activeTab === 'ATTENDANCE' && (
-        <div className="space-y-4">
-          {/* Date Selector & Quick Summary Card */}
-          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-[#6B6B75] mb-1">
-                  Select Attendance Date
-                </label>
-                <input
-                  type="date"
-                  value={selectedDate}
-                  onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-                  className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={markAllPresent}
-                className="py-2 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all self-start sm:self-end"
-              >
-                ✓ Mark All Present
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#E2E4E8]/70 text-center">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
-                <span className="text-[11px] text-emerald-700 font-semibold block">Present</span>
-                <span className="text-base font-bold text-emerald-900">{presentCount}</span>
-              </div>
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-2">
-                <span className="text-[11px] text-amber-700 font-semibold block">Half Day</span>
-                <span className="text-base font-bold text-amber-900">{halfDayCount}</span>
-              </div>
-              <div className="bg-red-50 border border-red-200 rounded-xl p-2">
-                <span className="text-[11px] text-red-700 font-semibold block">Absent</span>
-                <span className="text-base font-bold text-red-900">{absentCount}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Staff Attendance List */}
-          <div className="space-y-2.5">
-            {staffList.map((s) => {
-              const status = dayRecord[s.id];
-              const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
-              const mStats = monthlyStats[s.id] || { present: 0, halfDay: 0, absent: 0 };
-
-              return (
-                <div
-                  key={s.id}
-                  className="bg-white rounded-2xl border border-[#E2E4E8] p-3.5 shadow-2xs space-y-2.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-sm text-[#1E1E24]">{s.name}</h4>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.badgeClass}`}>
-                          {roleMeta.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#6B6B75] mt-0.5">
-                        Month ({selectedMonthPrefix}): <strong className="text-emerald-700">{mStats.present}P</strong> • <strong className="text-amber-700">{mStats.halfDay}H</strong> • <strong className="text-red-700">{mStats.absent}A</strong>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleMarkAttendance(s.id, 'PRESENT')}
-                      className={`py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 transition-all ${
-                        status === 'PRESENT'
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                          : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:border-emerald-400'
-                      }`}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Present</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleMarkAttendance(s.id, 'HALF_DAY')}
-                      className={`py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 transition-all ${
-                        status === 'HALF_DAY'
-                          ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
-                          : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:border-amber-400'
-                      }`}
-                    >
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Half Day</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleMarkAttendance(s.id, 'ABSENT')}
-                      className={`py-2 rounded-xl text-xs font-bold border flex items-center justify-center gap-1 transition-all ${
-                        status === 'ABSENT'
-                          ? 'bg-red-600 text-white border-red-600 shadow-2xs'
-                          : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:border-red-400'
-                      }`}
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>Absent</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'KHATA' && (
-        /* KHATA & CASH ADVANCE TAB */
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#6B6B75] mb-1">
-                Select Month
-              </label>
-              <input
-                type="month"
-                value={khataMonth}
-                onChange={(e) => e.target.value && setKhataMonth(e.target.value)}
-                className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-              />
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setKhataType('ADVANCE');
-                  setKhataStaffId(staffList[0]?.id || 1);
-                  setKhataDate(getTodayDateStr());
-                  setShowKhataModal(true);
-                }}
-                className="py-2 px-3 bg-[#1E1E24] hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1"
-              >
-                <Wallet className="w-3.5 h-3.5 text-[#FF6B35]" />
-                <span>+ Cash Advance</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setKhataType('FOOD');
-                  setKhataStaffId(staffList[0]?.id || 1);
-                  setKhataDate(getTodayDateStr());
-                  setShowKhataModal(true);
-                }}
-                className="py-2 px-3 bg-[#FF6B35] hover:bg-[#e85a26] text-white rounded-xl text-xs font-bold flex items-center gap-1"
-              >
-                <Utensils className="w-3.5 h-3.5" />
-                <span>+ Food Entry</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {staffList.map((s) => {
-              const summary = monthKhataSummary[s.id] || { foodTotal: 0, advanceTotal: 0, grandTotal: 0, entries: [] };
-              const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
-              const isExpanded = expandedStaffId === s.id;
-
-              return (
-                <div key={s.id} className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-2xs">
-                  <div
-                    onClick={() => setExpandedStaffId(isExpanded ? null : s.id)}
-                    className="flex items-center justify-between cursor-pointer"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-sm text-[#1E1E24]">{s.name}</h4>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.badgeClass}`}>
-                          {roleMeta.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#6B6B75] mt-1">
-                        Food: <strong className="text-orange-700">₹{formatPrice(summary.foodTotal)}</strong> • Advance: <strong className="text-blue-700">₹{formatPrice(summary.advanceTotal)}</strong>
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] text-[#6B6B75] block">Total Hisab</span>
-                      <span className="text-base font-extrabold text-[#1E1E24]">
-                        ₹{formatPrice(summary.grandTotal)}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Quick action buttons per staff */}
-                  <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-[#E2E4E8]/70">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setKhataStaffId(s.id);
-                        setKhataType('ADVANCE');
-                        setKhataDate(getTodayDateStr());
-                        setShowKhataModal(true);
-                      }}
-                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
-                    >
-                      + Advance
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setKhataStaffId(s.id);
-                        setKhataType('FOOD');
-                        setKhataDate(getTodayDateStr());
-                        setShowKhataModal(true);
-                      }}
-                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
-                    >
-                      + Food
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedStaffId(isExpanded ? null : s.id)}
-                      className="ml-auto text-[11px] font-semibold text-[#6B6B75] hover:text-[#1E1E24]"
-                    >
-                      {isExpanded ? 'Hide Details ▲' : `View Entries (${summary.entries.length}) ▼`}
-                    </button>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="mt-3 pt-2.5 border-t border-[#E2E4E8] space-y-2">
-                      {summary.entries.length === 0 ? (
-                        <p className="text-xs text-[#6B6B75] text-center py-2">
-                          No food or advance recorded for {khataMonth}.
-                        </p>
-                      ) : (
-                        <>
-                          {summary.entries.map((entry) => (
-                            <div
-                              key={entry.id}
-                              className="flex items-center justify-between text-xs bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8]"
-                            >
-                              <div>
-                                <div className="flex items-center gap-1.5">
-                                  <span
-                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                      entry.type === 'FOOD'
-                                        ? 'bg-orange-100 text-orange-800'
-                                        : 'bg-blue-100 text-blue-800'
-                                    }`}
-                                  >
-                                    {entry.type === 'FOOD' ? 'FOOD' : 'ADVANCE'}
-                                  </span>
-                                  <span className="font-semibold text-[#1E1E24]">{entry.description}</span>
-                                </div>
-                                <span className="text-[10px] text-[#6B6B75] block mt-0.5">{entry.dateStr}</span>
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-[#1E1E24]">₹{formatPrice(entry.amount)}</span>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    if (!(await authController.requirePermission('khata.delete', 'deleting a khata entry'))) return;
-                                    if (!(await allowChangeOn(entry.dateStr, 'deleting a khata entry'))) return;
-                                    deleteStaffKhataEntry(entry.id);
-                                    setKhataEntries(loadStaffKhata());
-                                  }}
-                                  className="text-red-500 hover:text-red-700 p-1"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!(await authController.requirePermission('khata.delete', 'clearing khata entries'))) return;
-                              const closedDay = summary.entries.map((x) => x.dateStr).find((d) => isDayClosed(d));
-                              if (closedDay && !(await allowChangeOn(closedDay, 'clearing khata entries'))) return;
-                              if (window.confirm(`Settle & clear all ${khataMonth} Khata entries for ${s.name}?`)) {
-                                clearStaffMonthKhata(s.id, khataMonth);
-                                setKhataEntries(loadStaffKhata());
-                              }
-                            }}
-                            className="w-full py-2 mt-1 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100"
-                          >
-                            ✓ Settle / Clear {khataMonth} Hisab (₹{formatPrice(summary.grandTotal)})
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {activeTab === 'SALARY' && (
-        /* SALARY CALCULATION TAB (AS PER JOINING DATE + ATTENDANCE - FOOD/ADVANCE) */
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-[#6B6B75] mb-1">
-                Salary Month
-              </label>
-              <input
-                type="month"
-                value={salaryMonth}
-                onChange={(e) => e.target.value && setSalaryMonth(e.target.value)}
-                className="px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-              />
-            </div>
-            <p className="text-[11px] text-[#6B6B75] max-w-xs">
-              Calculates payable days from <strong>Date of Joining</strong> + <strong>Attendance</strong>, minus <strong>Food &amp; Advance</strong>.
+    <div className="pos-content-scroll bg-canvas">
+      <div className="mx-auto w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6 sm:pt-6">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-[22px] font-bold leading-8 tracking-tight text-ink">Staff</h2>
+            <p className="truncate text-[13px] text-muted">
+              Signed in: <span className="font-semibold text-ink">{currentStaff.name}</span> ({roleMeta(currentStaff.role).label})
             </p>
           </div>
+          <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setShowAddDialog(true)}>
+            Add staff
+          </Button>
+        </div>
 
-          <div className="space-y-3">
-            {staffList.map((s) => {
-              const roleMeta = ROLE_OPTIONS.find((r) => r.value === s.role) || ROLE_OPTIONS[0];
-              const baseSalary = Number(s.monthlySalary) || 0;
-              const [yrStr, moStr] = salaryMonth.split('-');
-              const yr = parseInt(yrStr, 10);
-              const mo = parseInt(moStr, 10);
-              const daysInMonth = new Date(yr, mo, 0).getDate();
-              const monthStartStr = `${salaryMonth}-01`;
-              const monthEndStr = `${salaryMonth}-${String(daysInMonth).padStart(2, '0')}`;
-
-              // Effective start date based on Joining Date
-              const joinStr = s.joiningDate || monthStartStr;
-              const notJoinedYet = joinStr > monthEndStr;
-              let eligibleDays = daysInMonth;
-              if (notJoinedYet) {
-                eligibleDays = 0;
-              } else if (joinStr > monthStartStr && joinStr <= monthEndStr) {
-                const joinDay = parseInt(joinStr.slice(8, 10), 10) || 1;
-                eligibleDays = Math.max(0, daysInMonth - joinDay + 1);
-              }
-
-              // Count Attendance within eligible days of salaryMonth
-              let presentDays = 0;
-              let halfDays = 0;
-              let absentDays = 0;
-              for (const [dKey, dMap] of Object.entries(attendance)) {
-                if (!dKey.startsWith(salaryMonth)) continue;
-                if (dKey < joinStr) continue;
-                const st = dMap[s.id];
-                if (st === 'PRESENT') presentDays += 1;
-                else if (st === 'HALF_DAY') halfDays += 1;
-                else if (st === 'ABSENT') absentDays += 1;
-              }
-
-              const markedTotal = presentDays + halfDays + absentDays;
-              // If attendance was marked, use exact worked units (Present=1, Half=0.5); otherwise prorate by eligible days since joining
-              const workedUnits = markedTotal > 0
-                ? presentDays + halfDays * 0.5
-                : eligibleDays;
-
-              const perDayRate = daysInMonth > 0 ? baseSalary / daysInMonth : 0;
-              const earnedSalary = notJoinedYet ? 0 : Math.round(perDayRate * workedUnits);
-
-              // Food & Advance deductions for salaryMonth
-              let foodDed = 0;
-              let advDed = 0;
-              for (const e of khataEntries) {
-                if (e.staffId === s.id && e.dateStr.startsWith(salaryMonth)) {
-                  if (e.type === 'FOOD') foodDed += e.amount;
-                  else advDed += e.amount;
-                }
-              }
-              const totalDeduction = foodDed + advDed;
-              const netPayable = Math.max(0, earnedSalary - totalDeduction);
-              const paidRec = salaryPayments.find((p) => p.staffId === s.id && p.month === salaryMonth);
-
+        {/* Tabs */}
+        <div role="tablist" aria-label="Staff sections" className="sticky top-0 z-10 -mx-4 bg-canvas px-4 py-1 sm:-mx-6 sm:px-6">
+          <div className="grid grid-cols-4 gap-1 rounded-control border border-line bg-surface-2 p-1">
+            {tabs.map(({ id, label, icon: Icon }) => {
+              const on = activeTab === id;
               return (
-                <div key={s.id} className="bg-white rounded-2xl border border-[#E2E4E8] p-4 shadow-2xs space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="font-bold text-sm text-[#1E1E24]">{s.name}</h4>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.badgeClass}`}>
-                          {roleMeta.label}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#6B6B75] mt-1">
-                        Joined: <strong>{s.joiningDate || 'Not Set'}</strong> • Base: <strong>₹{formatPrice(baseSalary)}/mo</strong>
-                      </p>
-                    </div>
-
-                    {onUpdateStaff && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingStaff(s);
-                          setEditJoiningDate(s.joiningDate || getTodayDateStr());
-                          setEditMonthlySalary(s.monthlySalary ? String(s.monthlySalary) : '');
-                        }}
-                        className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#F8F9FA] border border-[#E2E4E8] text-[#1E1E24] flex items-center gap-1"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>Edit</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {baseSalary <= 0 ? (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between">
-                      <span>Set Monthly Salary &amp; Joining Date to calculate salary.</span>
-                      {onUpdateStaff && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingStaff(s);
-                            setEditJoiningDate(s.joiningDate || getTodayDateStr());
-                            setEditMonthlySalary('');
-                          }}
-                          className="px-2.5 py-1 bg-amber-600 text-white rounded-lg font-bold text-[11px]"
-                        >
-                          + Set Now
-                        </button>
-                      )}
-                    </div>
-                  ) : notJoinedYet ? (
-                    <div className="p-3 rounded-xl bg-[#F8F9FA] border border-[#E2E4E8] text-xs text-[#6B6B75]">
-                      Joining date ({s.joiningDate}) is after {salaryMonth}.
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-3 gap-2 bg-[#F8F9FA] p-2.5 rounded-xl border border-[#E2E4E8] text-center">
-                        <div>
-                          <span className="text-[10px] text-[#6B6B75] block">Worked / Eligible</span>
-                          <span className="text-xs font-extrabold text-[#1E1E24]">
-                            {workedUnits} / {eligibleDays}d
-                          </span>
-                          <span className="text-[9px] text-[#6B6B75] block">
-                            ({presentDays}P {halfDays}H {absentDays}A)
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#6B6B75] block">Earned Salary</span>
-                          <span className="text-xs font-extrabold text-emerald-700">
-                            ₹{formatPrice(earnedSalary)}
-                          </span>
-                          <span className="text-[9px] text-[#6B6B75] block">
-                            ₹{Math.round(perDayRate)}/day
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#6B6B75] block">Food + Adv Cut</span>
-                          <span className="text-xs font-extrabold text-red-600">
-                            -₹{formatPrice(totalDeduction)}
-                          </span>
-                          <span className="text-[9px] text-[#6B6B75] block">
-                            F:₹{Math.round(foodDed)} A:₹{Math.round(advDed)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1">
-                        <div>
-                          <span className="text-[10px] text-[#6B6B75] block">Net Payable Salary</span>
-                          <span className="text-lg font-extrabold text-[#1E1E24]">
-                            ₹{formatPrice(netPayable)}
-                          </span>
-                        </div>
-
-                        {paidRec ? (
-                          <div className="flex items-center gap-2">
-                            <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold">
-                              ✓ Paid ₹{formatPrice(paidRec.netPaid)} ({paidRec.paidDate})
-                            </span>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!(await authController.requirePermission('salary.manage', 'undoing a salary payment'))) return;
-                                if (!(await allowChangeOn(paidRec.paidDate, 'undoing a salary payment'))) return;
-                                const updated = salaryPayments.filter((p) => p.id !== paidRec.id);
-                                setSalaryPayments(updated);
-                                saveSalaryPayments(updated);
-                              }}
-                              className="text-[11px] text-red-500 underline"
-                            >
-                              Undo
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              if (!(await authController.requirePermission('salary.manage', 'salary payments'))) return;
-                              if (!(await allowChangeOn(getTodayDateStr(), 'a salary payment'))) return;
-                              if (window.confirm(`Mark ₹${formatPrice(netPayable)} salary PAID to ${s.name} for ${salaryMonth}?`)) {
-                                const rec: SalaryPaymentRecord = {
-                                  id: `sal_${Date.now()}_${s.id}`,
-                                  staffId: s.id,
-                                  month: salaryMonth,
-                                  netPaid: netPayable,
-                                  paidDate: getTodayDateStr()
-                                };
-                                const updated = [rec, ...salaryPayments.filter((p) => !(p.staffId === s.id && p.month === salaryMonth))];
-                                setSalaryPayments(updated);
-                                saveSalaryPayments(updated);
-                              }
-                            }}
-                            className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs"
-                          >
-                            ✓ Mark Paid (₹{formatPrice(netPayable)})
-                          </button>
-                        )}
-                      </div>
-                    </>
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => openTab(id)}
+                  className={cn(
+                    'flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-[10px] px-1 text-[12px] font-semibold transition-colors sm:flex-row sm:gap-1.5 sm:text-[13px]',
+                    FOCUS_RING,
+                    on ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
                   )}
-                </div>
+                >
+                  <Icon className={cn('h-4 w-4', on && 'text-brand')} />
+                  {label}
+                </button>
               );
             })}
           </div>
         </div>
-      )}
 
-      {/* Add Khata / Advance Modal */}
-      {showKhataModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-              <h3 className="font-bold text-[#1E1E24] text-base">
-                {khataType === 'ADVANCE' ? 'Add Cash Advance' : 'Add Staff Food Entry'}
-              </h3>
-              <button type="button" onClick={() => setShowKhataModal(false)} className="text-neutral-400 hover:text-neutral-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddKhataSubmit} className="p-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Staff / Worker</label>
-                <select
-                  value={khataStaffId}
-                  onChange={(e) => setKhataStaffId(Number(e.target.value))}
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
-                >
-                  {staffList.map((st) => (
-                    <option key={st.id} value={st.id}>{st.name} ({getRoleLabel(st.role)})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setKhataType('ADVANCE')}
-                  className={`py-2 rounded-xl text-xs font-bold border ${khataType === 'ADVANCE' ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'}`}
-                >
-                  Cash Advance
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setKhataType('FOOD')}
-                  className={`py-2 rounded-xl text-xs font-bold border ${khataType === 'FOOD' ? 'bg-[#FF6B35] text-white border-[#FF6B35]' : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8]'}`}
-                >
-                  Staff Food
-                </button>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Amount (₹)</label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={khataAmount}
-                  onChange={(e) => setKhataAmount(e.target.value)}
-                  placeholder="e.g. 500"
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date</label>
-                <input
-                  type="date"
-                  value={khataDate}
-                  onChange={(e) => e.target.value && setKhataDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Note / Items (Optional)</label>
-                <input
-                  type="text"
-                  value={khataNote}
-                  onChange={(e) => setKhataNote(e.target.value)}
-                  placeholder={khataType === 'ADVANCE' ? 'e.g. Mid-month salary advance' : 'e.g. 1 Chicken Roll + Cold Drink'}
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24]"
-                />
-              </div>
-
-              <div className="pt-2 flex gap-2">
-                <button type="button" onClick={() => setShowKhataModal(false)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
-                  Cancel
-                </button>
-                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
-                  Save Entry
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Staff Joining Date & Salary Modal */}
-      {editingStaff && onUpdateStaff && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-              <h3 className="font-bold text-[#1E1E24] text-base">
-                {editingStaff.name} — Joining &amp; Salary
-              </h3>
-              <button type="button" onClick={() => setEditingStaff(null)} className="text-neutral-400 hover:text-neutral-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const sal = parseFloat(editMonthlySalary);
-                onUpdateStaff({
-                  ...editingStaff,
-                  joiningDate: editJoiningDate || undefined,
-                  monthlySalary: !isNaN(sal) && sal > 0 ? sal : 0
-                });
-                setEditingStaff(null);
-              }}
-              className="p-4 space-y-3"
-            >
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date of Joining</label>
-                <input
-                  type="date"
-                  value={editJoiningDate}
-                  onChange={(e) => setEditJoiningDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Monthly Salary (₹)</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={editMonthlySalary}
-                  onChange={(e) => setEditMonthlySalary(e.target.value)}
-                  placeholder="e.g. 12000"
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm font-bold text-[#1E1E24]"
-                />
-              </div>
-              <div className="pt-2 flex gap-2">
-                <button type="button" onClick={() => setEditingStaff(null)} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
-                  Cancel
-                </button>
-                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold">
-                  Save Details
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Add Staff Modal */}
-      {showAddDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#FF6B35]" />
-                <h3 className="font-bold text-[#1E1E24] text-base">Add Staff / Worker</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddDialog(false)}
-                className="text-neutral-400 hover:text-neutral-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveStaff} className="p-4 space-y-3.5">
-              {error && (
-                <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">
-                  {error}
-                </p>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Harish / Imran"
-                  className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
-                  Designation / Role
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {ROLE_OPTIONS.map((opt) => (
+        {/* ACCOUNTS */}
+        {activeTab === 'ACCOUNTS' && (
+          <Card padding="none">
+            <ul className="divide-y divide-line">
+              {staffList.map((s) => {
+                const isCurrent = s.id === currentStaff.id;
+                return (
+                  <li key={s.id} className={cn('flex items-center gap-2 pr-2', isCurrent && 'bg-brand-soft/50')}>
                     <button
-                      key={opt.value}
                       type="button"
-                      onClick={() => setRole(opt.value)}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-colors ${
-                        role === opt.value
-                          ? 'bg-[#1E1E24] text-white border-[#1E1E24]'
-                          : 'bg-[#F8F9FA] text-[#6B6B75] border-[#E2E4E8] hover:border-neutral-400'
-                      }`}
+                      onClick={() => onSwitchStaff(s)}
+                      aria-label={isCurrent ? `${s.name}, signed in` : `Switch to ${s.name}`}
+                      className={cn('flex min-h-[64px] min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left', FOCUS_RING)}
                     >
-                      {opt.label}
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-control bg-surface-2">
+                        <RoleIcon role={s.role} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        {staffName(s)}
+                        <span className="block truncate text-[12px] text-muted tabular-nums">
+                          {s.joiningDate ? `Joined ${s.joiningDate}` : roleMeta(s.role).label}
+                          {s.monthlySalary && s.monthlySalary > 0 ? ` · ${rupees(s.monthlySalary)}/mo` : ''}
+                        </span>
+                      </span>
                     </button>
-                  ))}
-                </div>
-              </div>
+                    {isCurrent ? (
+                      <Badge tone="brand">
+                        <UserCheck className="h-3.5 w-3.5" /> You
+                      </Badge>
+                    ) : (
+                      <Button variant="secondary" leftIcon={<ArrowLeftRight className="h-4 w-4" />} onClick={() => onSwitchStaff(s)} className="hidden sm:inline-flex">
+                        Switch
+                      </Button>
+                    )}
+                    {onUpdateStaff && (
+                      <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}'s joining date and salary`} onClick={() => openEdit(s)}>
+                        <Pencil className="h-4 w-4 text-muted" />
+                      </Button>
+                    )}
+                    {!isCurrent && onDeleteStaff && s.role !== 'ADMIN' && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${s.name}`}
+                        onClick={() => {
+                          if (window.confirm(`Remove ${s.name} from staff list?`)) onDeleteStaff(s.id);
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4 text-danger" />
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
 
-              <div>
-                <label className="block text-xs font-semibold text-[#1E1E24] mb-1">
-                  Login PIN <span className="text-[#6B6B75] font-normal">(Optional for workers, default 0000)</span>
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B6B75] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    maxLength={6}
-                    value={pin}
-                    onChange={(e) => setPin(e.target.value)}
-                    placeholder="4-digit PIN (optional)"
-                    className="w-full pl-9 pr-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-sm text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
-                  />
-                </div>
+        {/* ATTENDANCE */}
+        {activeTab === 'ATTENDANCE' && (
+          <div className="space-y-4">
+            <Card padding="lg" className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <Input
+                  label="Date"
+                  type="date"
+                  value={selectedDate}
+                  max={getTodayDateStr()}
+                  onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                  wrapperClassName="w-full sm:w-[180px]"
+                  className="tabular-nums"
+                />
+                <Button variant="secondary" leftIcon={<CheckCircle2 className="h-4 w-4 text-success" />} onClick={markAllPresent} className="w-full sm:w-auto">
+                  Mark all present
+                </Button>
               </div>
+              <dl className="grid grid-cols-3 gap-2">
+                {([
+                  ['Present', counts.present, 'bg-success-soft text-success'],
+                  ['Half day', counts.halfDay, 'bg-warning-soft text-warning'],
+                  ['Absent', counts.absent, 'bg-danger-soft text-danger'],
+                ] as const).map(([label, value, tone]) => (
+                  <div key={label} className={cn('rounded-control px-3 py-2', tone)}>
+                    <dt className="text-[12px] font-medium">{label}</dt>
+                    <dd className="text-lg font-bold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Card>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Date of Joining</label>
-                  <input
-                    type="date"
-                    value={joiningDate}
-                    onChange={(e) => setJoiningDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E1E24] mb-1">Monthly Salary (₹)</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={monthlySalary}
-                    onChange={(e) => setMonthlySalary(e.target.value)}
-                    placeholder="e.g. 12000"
-                    className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddDialog(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75] hover:bg-neutral-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold hover:bg-black"
-                >
-                  Save Staff
-                </button>
-              </div>
-            </form>
+            <Card padding="none">
+              <ul className="divide-y divide-line">
+                {staffList.map((s) => {
+                  const status = dayRecord[s.id];
+                  const m = monthStats[s.id] || { present: 0, halfDay: 0, absent: 0 };
+                  return (
+                    <li key={s.id} className="space-y-2.5 px-4 py-3">
+                      <div className="flex items-center justify-between gap-3">
+                        {staffName(s)}
+                        <span className="shrink-0 text-[12px] text-muted tabular-nums" title={`This month (${selectedDate.slice(0, 7)})`}>
+                          <span className="font-semibold text-success">{m.present}P</span> · <span className="font-semibold text-warning">{m.halfDay}H</span> ·{' '}
+                          <span className="font-semibold text-danger">{m.absent}A</span>
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2" role="group" aria-label={`Attendance for ${s.name}`}>
+                        {ATTENDANCE_CHOICES.map(({ status: st, label, icon: Icon, on }) => (
+                          <Chip key={st} block selected={status === st} onClick={() => handleMarkAttendance(s.id, st)} className={cn('px-2', status === st && on)}>
+                            <Icon className="h-4 w-4" />
+                            {label}
+                          </Chip>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
           </div>
-        </div>
+        )}
+
+        {/* FOOD / ADVANCE KHATA */}
+        {activeTab === 'KHATA' && (
+          <div className="space-y-4">
+            <Card padding="lg" className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-medium text-muted">Food + advances · {monthName(khataMonth)}</p>
+                  <p className="mt-1 text-[28px] font-bold leading-9 tabular-nums text-ink">{rupees(khataTotal)}</p>
+                </div>
+                <Input
+                  type="month"
+                  aria-label="Month"
+                  value={khataMonth}
+                  onChange={(e) => e.target.value && setKhataMonth(e.target.value)}
+                  wrapperClassName="w-full space-y-0 sm:w-[180px]"
+                  className="tabular-nums"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" size="lg" leftIcon={<Wallet className="h-5 w-5" />} onClick={() => openKhata('ADVANCE')}>
+                  Cash advance
+                </Button>
+                <Button size="lg" leftIcon={<Utensils className="h-5 w-5" />} onClick={() => openKhata('FOOD')}>
+                  Staff food
+                </Button>
+              </div>
+              <p className="text-[12px] text-muted">Food and advances are taken off the month's salary in the Salary tab.</p>
+            </Card>
+
+            <Card padding="none">
+              <ul className="divide-y divide-line">
+                {staffList.map((s) => {
+                  const k = khataByStaff[s.id] || { food: 0, advance: 0, total: 0, entries: [] };
+                  const open = expandedStaffId === s.id;
+                  return (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setExpandedStaffId(open ? null : s.id)}
+                        className={cn('flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2', FOCUS_RING, open && 'bg-surface-2')}
+                      >
+                        <span className="min-w-0 flex-1">
+                          {staffName(s)}
+                          <span className="block text-[12px] text-muted tabular-nums">
+                            Food {rupees(k.food)} · Advance {rupees(k.advance)} · {k.entries.length} {k.entries.length === 1 ? 'entry' : 'entries'}
+                          </span>
+                        </span>
+                        <span className="text-[15px] font-bold tabular-nums text-ink">{rupees(k.total)}</span>
+                        <ChevronDown className={cn('h-4 w-4 shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden="true" />
+                      </button>
+                      {open && (
+                        <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">
+                          <div className="flex flex-wrap gap-2">
+                            <Button variant="secondary" leftIcon={<Wallet className="h-4 w-4" />} onClick={() => openKhata('ADVANCE', s.id)}>
+                              Advance
+                            </Button>
+                            <Button variant="secondary" leftIcon={<Utensils className="h-4 w-4" />} onClick={() => openKhata('FOOD', s.id)}>
+                              Food
+                            </Button>
+                          </div>
+                          {k.entries.length === 0 ? (
+                            <p className="text-[13px] text-muted">No food or advance in {monthName(khataMonth)}.</p>
+                          ) : (
+                            <>
+                              <ul className="divide-y divide-line rounded-control border border-line">
+                                {k.entries.map((entry) => (
+                                  <li key={entry.id} className="flex items-center gap-2 py-1.5 pl-3 pr-1">
+                                    <div className="min-w-0 flex-1 py-1">
+                                      <p className="flex items-center gap-1.5">
+                                        <Badge size="sm" tone={entry.type === 'FOOD' ? 'brand' : 'info'}>
+                                          {entry.type === 'FOOD' ? 'Food' : 'Advance'}
+                                        </Badge>
+                                        <span className="truncate text-[13px] font-medium text-ink">{entry.description}</span>
+                                      </p>
+                                      <p className="mt-0.5 text-[12px] text-muted tabular-nums">
+                                        {entry.dateStr}
+                                        {entry.billNumber ? ` · ${entry.billNumber}` : ''}
+                                      </p>
+                                    </div>
+                                    <span className="text-[13px] font-semibold tabular-nums text-ink">{rupees(entry.amount)}</span>
+                                    <Button variant="ghost" size="icon" aria-label={`Delete ${rupees(entry.amount)} on ${entry.dateStr}`} onClick={() => deleteKhataEntry(entry)}>
+                                      <Trash2 className="h-4 w-4 text-danger" />
+                                    </Button>
+                                  </li>
+                                ))}
+                              </ul>
+                              <Button variant="secondary" fullWidth leftIcon={<CheckCircle2 className="h-4 w-4 text-success" />} onClick={() => settleMonth(s, k.entries, k.total)}>
+                                Settle & clear {monthName(khataMonth)} ({rupees(k.total)})
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          </div>
+        )}
+
+        {/* SALARY */}
+        {activeTab === 'SALARY' && (
+          <div className="space-y-4">
+            <Card padding="lg" className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-medium text-muted">Still to pay · {monthName(salaryMonth)}</p>
+                  <p className="mt-1 text-[28px] font-bold leading-9 tabular-nums text-ink">{rupees(payableTotal)}</p>
+                </div>
+                <Input
+                  type="month"
+                  aria-label="Salary month"
+                  value={salaryMonth}
+                  onChange={(e) => e.target.value && setSalaryMonth(e.target.value)}
+                  wrapperClassName="w-full space-y-0 sm:w-[180px]"
+                  className="tabular-nums"
+                />
+              </div>
+              <p className="text-[12px] text-muted">
+                Days from the joining date and attendance (Present = 1, Half day = ½; if nothing is marked, all days since joining), minus food and advances.
+              </p>
+            </Card>
+
+            {staffList.length === 0 && (
+              <Card padding="none">
+                <EmptyState icon={<Users />} title="No staff yet" />
+              </Card>
+            )}
+
+            {salaries.map(({ s, calc, paid }) => (
+              <Card key={s.id} padding="lg" className="space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    {staffName(s)}
+                    <p className="mt-0.5 text-[12px] text-muted tabular-nums">
+                      Joined {s.joiningDate || 'not set'} · {rupees(calc.baseSalary)}/mo
+                    </p>
+                  </div>
+                  {onUpdateStaff && (
+                    <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}'s joining date and salary`} onClick={() => openEdit(s)}>
+                      <Pencil className="h-4 w-4 text-muted" />
+                    </Button>
+                  )}
+                </div>
+
+                {calc.baseSalary <= 0 ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-warning/25 bg-warning-soft px-3 py-2">
+                    <span className="text-[13px] text-ink">Set the monthly salary and joining date to calculate pay.</span>
+                    {onUpdateStaff && (
+                      <Button variant="secondary" onClick={() => openEdit(s, true)}>
+                        Set now
+                      </Button>
+                    )}
+                  </div>
+                ) : calc.notJoinedYet ? (
+                  <p className="rounded-control bg-surface-2 px-3 py-2 text-[13px] text-muted">
+                    Joining date ({s.joiningDate}) is after {monthName(salaryMonth)}.
+                  </p>
+                ) : (
+                  <>
+                    <dl className="grid grid-cols-3 gap-2">
+                      <div className="rounded-control bg-surface-2 px-3 py-2">
+                        <dt className="text-[12px] text-muted">Days worked</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">
+                          {calc.workedUnits} / {calc.eligibleDays}
+                        </dd>
+                        <dd className="text-[11px] text-muted tabular-nums">
+                          {calc.attendanceMarked ? `${calc.present}P ${calc.halfDay}H ${calc.absent}A` : 'not marked'}
+                        </dd>
+                      </div>
+                      <div className="rounded-control bg-surface-2 px-3 py-2">
+                        <dt className="text-[12px] text-muted">Earned</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-success">{rupees(calc.earned)}</dd>
+                        <dd className="text-[11px] text-muted tabular-nums">₹{Math.round(calc.perDayRate)}/day</dd>
+                      </div>
+                      <div className="rounded-control bg-surface-2 px-3 py-2">
+                        <dt className="text-[12px] text-muted">Food + adv</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-danger">−{rupees(calc.deduction)}</dd>
+                        <dd className="text-[11px] text-muted tabular-nums">
+                          F ₹{Math.round(calc.food)} · A ₹{Math.round(calc.advance)}
+                        </dd>
+                      </div>
+                    </dl>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[12px] text-muted">Net payable</p>
+                        <p className="text-[22px] font-bold tabular-nums text-ink">{rupees(calc.netPayable)}</p>
+                      </div>
+                      {paid ? (
+                        <div className="flex items-center gap-1">
+                          <Badge tone="success">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Paid {rupees(paid.netPaid)} · {paid.paidDate}
+                          </Badge>
+                          <Button variant="ghost" className="text-danger" onClick={() => undoPaid(paid)}>
+                            Undo
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button size="lg" leftIcon={<Banknote className="h-5 w-5" />} onClick={() => markPaid(s, calc.netPayable)}>
+                          Mark paid {rupees(calc.netPayable)}
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Add food / advance */}
+      {showKhataModal && (
+        <Modal
+          open
+          size="sm"
+          onClose={() => setShowKhataModal(false)}
+          title={khataType === 'ADVANCE' ? 'Cash advance' : 'Staff food'}
+          description="Taken off this person's salary for the month."
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setShowKhataModal(false)}>
+                Cancel
+              </Button>
+              <Button size="lg" onClick={() => handleAddKhataSubmit()}>
+                Save{parseFloat(khataAmount) > 0 ? ` ${rupees(parseFloat(khataAmount))}` : ''}
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={handleAddKhataSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Type">
+              <Chip block selected={khataType === 'ADVANCE'} onClick={() => setKhataType('ADVANCE')}>
+                Cash advance
+              </Chip>
+              <Chip block selected={khataType === 'FOOD'} onClick={() => setKhataType('FOOD')}>
+                Staff food
+              </Chip>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="staff-khata-person" className="block text-[13px] font-medium text-ink">
+                Staff / worker
+              </label>
+              <select id="staff-khata-person" value={khataStaffId} onChange={(e) => setKhataStaffId(Number(e.target.value))} className={inputClass()}>
+                {staffList.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name} ({roleMeta(st.role).label})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Input
+              label="Amount"
+              numeric
+              type="number"
+              step="any"
+              min="0"
+              prefix="₹"
+              value={khataAmount}
+              onChange={(e) => {
+                setKhataAmount(e.target.value);
+                setKhataError(null);
+              }}
+              placeholder="e.g. 500"
+              className="text-lg font-bold"
+              error={khataError ?? undefined}
+            />
+            <Input label="Date" type="date" value={khataDate} max={getTodayDateStr()} onChange={(e) => e.target.value && setKhataDate(e.target.value)} />
+            <Input
+              label="Note / items (optional)"
+              value={khataNote}
+              onChange={(e) => setKhataNote(e.target.value)}
+              placeholder={khataType === 'ADVANCE' ? 'e.g. Mid-month salary advance' : 'e.g. 1 Chicken Roll + Cold Drink'}
+            />
+            <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+          </form>
+        </Modal>
+      )}
+
+      {/* Edit joining date & salary */}
+      {editingStaff && onUpdateStaff && (
+        <Modal
+          open
+          size="sm"
+          onClose={() => setEditingStaff(null)}
+          title={`${editingStaff.name}: joining & salary`}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setEditingStaff(null)}>
+                Cancel
+              </Button>
+              <Button
+                size="lg"
+                onClick={() => {
+                  const sal = parseFloat(editMonthlySalary);
+                  onUpdateStaff({ ...editingStaff, joiningDate: editJoiningDate || undefined, monthlySalary: !isNaN(sal) && sal > 0 ? sal : 0 });
+                  setEditingStaff(null);
+                }}
+              >
+                Save
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <Input label="Date of joining" type="date" value={editJoiningDate} onChange={(e) => setEditJoiningDate(e.target.value)} />
+            <Input
+              label="Monthly salary"
+              numeric
+              type="number"
+              step="any"
+              min="0"
+              prefix="₹"
+              value={editMonthlySalary}
+              onChange={(e) => setEditMonthlySalary(e.target.value)}
+              placeholder="e.g. 12000"
+              className="text-lg font-bold"
+            />
+          </div>
+        </Modal>
+      )}
+
+      {/* Add staff */}
+      {showAddDialog && (
+        <Modal
+          open
+          size="sm"
+          onClose={() => setShowAddDialog(false)}
+          title="Add staff / worker"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setShowAddDialog(false)}>
+                Cancel
+              </Button>
+              <Button size="lg" onClick={() => handleSaveStaff()}>
+                Save staff
+              </Button>
+            </>
+          }
+        >
+          <form onSubmit={handleSaveStaff} className="space-y-4">
+            <Input
+              label="Full name"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+              placeholder="e.g. Harish / Imran"
+              error={error ?? undefined}
+            />
+            <div>
+              <p className="mb-1.5 text-[13px] font-medium text-ink">Role</p>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Role">
+                {ROLE_OPTIONS.map((opt) => (
+                  <Chip key={opt.value} block selected={role === opt.value} onClick={() => setRole(opt.value)}>
+                    {opt.label}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            <Input
+              label="Starting PIN (optional)"
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="4–6 digits, default 0000"
+              prefix={<Lock />}
+              hint="They choose their own PIN the first time they sign in."
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Date of joining" type="date" value={joiningDate} onChange={(e) => setJoiningDate(e.target.value)} />
+              <Input
+                label="Monthly salary"
+                numeric
+                type="number"
+                step="any"
+                min="0"
+                prefix="₹"
+                value={monthlySalary}
+                onChange={(e) => setMonthlySalary(e.target.value)}
+                placeholder="e.g. 12000"
+              />
+            </div>
+            <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
+          </form>
+        </Modal>
       )}
     </div>
   );
