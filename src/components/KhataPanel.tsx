@@ -69,7 +69,8 @@ export function KhataPanel() {
       phone: cust?.phone ?? '',
       // Receiving from a customer pre-fills what they owe (as before).
       amount: type === 'PAYMENT' && cust && cust.balance > 0 ? cust.balance.toString() : '',
-      note: type === 'PAYMENT' ? (cust ? 'Balance Payment Received' : 'Cash Jama') : '',
+      // "Jama" (not "Cash Jama"): the mode is added on save, e.g. "Jama (UPI)".
+      note: type === 'PAYMENT' ? (cust ? 'Balance Payment Received' : 'Jama') : '',
       date: getTodayStr(),
       mode: 'CASH',
     });
@@ -93,7 +94,8 @@ export function KhataPanel() {
       // Phase 4a: udhaar = sale bill (once converted); payment = balance only.
       try {
         recordManualKhataEntry({
-          customerName: draft.name.trim(),
+          // An existing customer keeps their spelling (typing "rahul" adds to "Rahul").
+          customerName: draftAccount?.displayName ?? draft.name.trim(),
           type: draft.type,
           amount: parseFloat(draft.amount),
           description: desc,

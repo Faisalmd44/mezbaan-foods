@@ -43,7 +43,8 @@ export function groupAccounts(txs: CustomerKhataTx[]): KhataAccount[] {
     const sorted = [...r.txs].sort(newestFirst);
     return {
       key,
-      displayName: r.displayName,
+      // The name as first written (oldest entry), so a later "rahul" does not rename "Rahul".
+      displayName: String(sorted[sorted.length - 1]?.customerName ?? r.displayName).trim(),
       phone: r.phone,
       totalUdhaar: fromPaise(r.udhaarP),
       totalPaid: fromPaise(r.paidP),

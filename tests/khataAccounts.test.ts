@@ -25,6 +25,8 @@ test('groups by name ignoring case/spaces; balance = udhaar − payments, in exa
   const a = groupAccounts(txs);
   const rahul = a.find((x) => x.key === 'rahul')!;
   assert.equal(rahul.displayName, 'Rahul');
+  const later = groupAccounts([tx('rahul', 'UDHAAR', 1, '2025-12-28'), ...txs]).find((x) => x.key === 'rahul')!;
+  assert.equal(later.displayName, 'Rahul', 'the oldest spelling wins, not the newest');
   assert.equal(rahul.phone, '98765 43210', 'first phone found is kept');
   assert.equal(rahul.totalUdhaar, 350.3);
   assert.equal(rahul.totalPaid, 100);
