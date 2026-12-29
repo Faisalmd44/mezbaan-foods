@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { BillWithItems, MenuItem, Staff, CartLine, PaymentMode, ReceiptData } from '../types';
 import { loadPurchaseLedger } from '../utils/dailyPurchase';
 import { loadStaffKhata } from '../utils/staffKhata';
@@ -16,7 +16,9 @@ import { loadRefunds } from '../refunds/refunds';
 import { loadExpenses } from '../expenses/expenses';
 import { allowSaleNow } from '../closing/guards';
 import { markAfterCloseSale } from '../closing/dailyClosing';
-import { Sparkles, X, Send, TrendingUp, IndianRupee, AlertTriangle, Award } from 'lucide-react';
+import { Sparkles, Send, TrendingUp, IndianRupee, AlertTriangle, Award, ReceiptText } from 'lucide-react';
+import { Button, Input, Modal, cn } from '../ui';
+import { FOCUS_RING, PRESS } from '../ui/styles';
 
 interface AiAssistantModalProps {
   isOpen: boolean;
@@ -467,6 +469,12 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   };
 
 
+  // Keep the newest message in view.
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [messages.length]);
+
   const QUICK_PROMPTS = [
     { label: 'Is month kitna profit hua?', icon: IndianRupee },
     { label: 'Sabse profitable item kaunsa hai?', icon: Award },
@@ -474,125 +482,114 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     { label: 'Kis item ka price badhana chahiye?', icon: AlertTriangle }
   ];
 
+  if (!isOpen) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[#E2E4E8] flex flex-col max-h-[85vh] overflow-hidden animate-in slide-in-from-bottom-4 duration-200">
-        {/* Header */}
-        <div className="px-4 py-3.5 bg-[#1E1E24] text-white flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-[#FF6B35]/20 border border-[#FF6B35]/40 flex items-center justify-center">
-              <Sparkles className="w-4 h-4 text-[#FF6B35]" />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm leading-tight">Mezbaan AI Assistant</h3>
-              <span className="text-[10px] text-white/70">Profit • Margin • Sales Insights</span>
-            </div>
+    <Modal
+      open
+      size="md"
+      onClose={onClose}
+      title={
+        <span className="flex items-center gap-2">
+          <span className="flex h-8 w-8 items-center justify-center rounded-control bg-brand-soft text-brand-text">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          Mezbaan AI assistant
+        </span>
+      }
+      description="Profit, margins and sales from your own data. Can also make a bill: “Rahul ka bill banao 2 zinger burger”."
+      className="sm:max-h-[85dvh]"
+      footer={
+        <div className="w-full space-y-3">
+          {/* One-tap questions */}
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
+            {QUICK_PROMPTS.map((qp) => {
+              const Icon = qp.icon;
+              return (
+                <button
+                  key={qp.label}
+                  type="button"
+                  onClick={() => handleAsk(qp.label)}
+                  className={cn(
+                    'inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-[13px] font-medium text-ink hover:border-brand/40 hover:bg-brand-soft',
+                    FOCUS_RING,
+                    PRESS
+                  )}
+                >
+                  <Icon className="h-4 w-4 text-brand" />
+                  {qp.label}
+                </button>
+              );
+            })}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 text-white/80 hover:text-white"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#F8F9FA]">
-          {messages.map((m) => (
+          {pendingDraft && (
+            <div className="space-y-2 rounded-card border border-warning/25 bg-warning-soft p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                  <ReceiptText className="h-4 w-4 text-warning" />
+                  {pendingDraft.customerName} · <span className="text-brand-text">{pendingDraft.paymentMode}</span>
+                </p>
+                <span className="text-[15px] font-bold tabular-nums text-ink">₹{formatPrice(pendingDraft.total)}</span>
+              </div>
+              <ul className="max-h-28 space-y-1 overflow-y-auto border-t border-warning/20 pt-2 text-[13px] tabular-nums">
+                {pendingDraft.lines.map((l, i) => (
+                  <li key={i} className="flex justify-between text-ink">
+                    <span>
+                      {l.menuItem.name} × {l.qty}
+                    </span>
+                    <span className="font-semibold">₹{formatPrice(l.lineTotal)}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button variant="secondary" onClick={() => setPendingDraft(null)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleConfirmDraft}>Confirm & save</Button>
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAsk(query);
+            }}
+            className="flex items-center gap-2"
+          >
+            <Input
+              type="text"
+              aria-label="Ask a question"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Apna sawal poochein…"
+              wrapperClassName="flex-1 space-y-0"
+              className="bg-surface-2"
+              enterKeyHint="send"
+            />
+            <Button type="submit" size="icon" aria-label="Send" disabled={!query.trim()}>
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+        </div>
+      }
+    >
+      <div className="space-y-2.5" aria-live="polite">
+        {messages.map((m) => (
+          <div key={m.id} className={cn('flex', m.sender === 'USER' ? 'justify-end' : 'justify-start')}>
             <div
-              key={m.id}
-              className={`flex ${m.sender === 'USER' ? 'justify-end' : 'justify-start'}`}
+              className={cn(
+                'max-w-[88%] whitespace-pre-line rounded-card px-3.5 py-2.5 text-[13px] leading-relaxed tabular-nums',
+                m.sender === 'USER' ? 'rounded-br-md bg-ink font-medium text-surface' : 'rounded-bl-md border border-line bg-surface-2 text-ink'
+              )}
             >
-              <div
-                className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs whitespace-pre-line leading-relaxed ${
-                  m.sender === 'USER'
-                    ? 'bg-[#1E1E24] text-white rounded-br-sm font-medium'
-                    : 'bg-white text-[#1E1E24] border border-[#E2E4E8] rounded-bl-sm shadow-2xs'
-                }`}
-              >
-                {m.text}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* One-tap Question Chips */}
-        <div className="px-3 py-2 bg-white border-t border-[#E2E4E8] flex gap-1.5 overflow-x-auto no-scrollbar">
-          {QUICK_PROMPTS.map((qp) => {
-            const Icon = qp.icon;
-            return (
-              <button
-                key={qp.label}
-                type="button"
-                onClick={() => handleAsk(qp.label)}
-                className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#F8F9FA] hover:bg-[#FF6B35]/10 border border-[#E2E4E8] hover:border-[#FF6B35]/40 text-[11px] font-semibold text-[#1E1E24] transition-colors"
-              >
-                <Icon className="w-3 h-3 text-[#FF6B35]" />
-                <span>{qp.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Input Box */}
-        {pendingDraft && (
-          <div className="mx-4 mb-2 bg-amber-50 border border-amber-300 rounded-2xl p-3 space-y-2 text-xs shadow-xs">
-            <div className="flex items-center justify-between">
-              <div className="font-bold text-[#1E1E24]">
-                🧾 {pendingDraft.customerName} • <span className="text-[#FF6B35]">{pendingDraft.paymentMode}</span>
-              </div>
-              <span className="font-extrabold text-[#1E1E24]">₹{formatPrice(pendingDraft.total)}</span>
-            </div>
-            <div className="space-y-1 max-h-28 overflow-y-auto border-t border-amber-200/70 pt-1.5">
-              {pendingDraft.lines.map((l, i) => (
-                <div key={i} className="flex justify-between text-[11px] text-[#1E1E24]">
-                  <span>{l.menuItem.name} × {l.qty}</span>
-                  <span className="font-bold">₹{formatPrice(l.lineTotal)}</span>
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPendingDraft(null)}
-                className="flex-1 py-2 rounded-xl bg-white border border-[#E2E4E8] font-bold text-[#6B6B75]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDraft}
-                className="flex-1 py-2 rounded-xl bg-emerald-600 text-white font-bold"
-              >
-                Confirm & Save
-              </button>
+              {m.text}
             </div>
           </div>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleAsk(query);
-          }}
-          className="p-3 bg-white border-t border-[#E2E4E8] flex items-center gap-2"
-          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
-        >
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Apna sawal poochein..."
-            className="flex-1 px-3.5 py-2.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]"
-          />
-          <button
-            type="submit"
-            className="p-2.5 rounded-xl bg-[#FF6B35] text-white hover:bg-[#e85a26] active:scale-95 transition-all shrink-0"
-          >
-            <Send className="w-4 h-4" />
-          </button>
-        </form>
+        ))}
+        <div ref={endRef} />
       </div>
-    </div>
+    </Modal>
   );
 };

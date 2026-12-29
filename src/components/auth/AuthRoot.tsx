@@ -1,10 +1,14 @@
-// Lock screen and PIN prompts (Phase 3). Styling reuses the app's existing
-// cards, inputs and buttons; existing screens are not changed.
+// Lock screen and PIN prompts (Phase 3). Phase 6h: restyled with the kit's
+// tokens and classes; the flows and checks are unchanged. These two layers
+// keep their own overlays (z-60 lock, z-70 prompt) so they always sit above
+// kit sheets (z-55) - see tests/designSystem.test.ts.
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Lock, ShieldCheck, X } from 'lucide-react';
 import { authController, type AuthState } from '../../auth/authController';
 import { can } from '../../auth/permissions';
 import { hasPin } from '../../auth/credentials';
+import { cn } from '../../ui';
+import { FOCUS_RING, buttonClass, cardClass, inputClass } from '../../ui/styles';
 
 export function useAuthState(): AuthState {
   return useSyncExternalStore(
@@ -17,14 +21,16 @@ const roleLabel: Record<string, string> = {
   ADMIN: 'Admin', CASHIER: 'Cashier', FOOD_MAKER: 'Food Maker', KITCHEN_HELPER: 'Kitchen Helper', WORKER: 'Worker'
 };
 
-const inputCls = 'w-full px-3 py-2.5 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-base font-bold tracking-[0.4em] text-center text-[#1E1E24] focus:outline-hidden focus:border-[#1E1E24]';
-const primaryBtn = 'w-full py-2.5 rounded-xl bg-[#1E1E24] text-white text-sm font-bold active:scale-[0.98] transition-transform disabled:opacity-50';
-const secondaryBtn = 'w-full py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]';
+const inputCls = cn(inputClass(), 'min-h-[52px] text-center text-xl font-bold tracking-[0.5em]');
+const primaryBtn = buttonClass({ variant: 'primary', size: 'lg', fullWidth: true });
+const secondaryBtn = buttonClass({ variant: 'secondary', size: 'md', fullWidth: true });
+const linkBtn = cn('inline-flex min-h-[44px] items-center rounded-control px-1 text-[13px] font-semibold disabled:opacity-50', FOCUS_RING);
+const selectCls = inputClass();
 
 function PinInput(props: { value: string; onChange: (v: string) => void; autoFocus?: boolean; placeholder?: string; label: string }) {
   return (
     <label className="block">
-      <span className="block text-xs font-semibold text-[#1E1E24] mb-1">{props.label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium text-ink">{props.label}</span>
       <input
         type="password"
         inputMode="numeric"
@@ -42,7 +48,11 @@ function PinInput(props: { value: string; onChange: (v: string) => void; autoFoc
 
 function ErrorText({ text }: { text: string | null }) {
   if (!text) return null;
-  return <p className="text-xs text-red-600 bg-red-50 p-2 rounded-lg border border-red-200">{text}</p>;
+  return (
+    <p role="alert" className="rounded-control border border-danger/25 bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger">
+      {text}
+    </p>
+  );
 }
 
 function LockScreen({ state }: { state: AuthState }) {
@@ -68,34 +78,45 @@ function LockScreen({ state }: { state: AuthState }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-[#F8F9FA] overflow-y-auto pt-[env(safe-area-inset-top,0px)]">
-      <div className="max-w-sm mx-auto px-4 py-10">
-        <div className="flex items-center gap-2 justify-center mb-6">
-          <img src="/mezbaan-logo.png" alt="" className="w-9 h-9 rounded-lg object-contain bg-[#1E1E24] p-1" onError={(e) => ((e.target as HTMLElement).style.display = 'none')} />
-          <h1 className="font-bold text-[#1E1E24] text-lg tracking-tight">MEZBAAN</h1>
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-canvas pt-[env(safe-area-inset-top,0px)]">
+      <div className="mx-auto max-w-sm px-4 py-12">
+        <div className="mb-8 flex flex-col items-center gap-3">
+          <img src="/mezbaan-logo.png" alt="" className="h-14 w-14 rounded-card bg-ink object-contain p-2 dark:bg-surface" onError={(e) => ((e.target as HTMLElement).style.display = 'none')} />
+          <h1 className="text-[22px] font-bold tracking-tight text-ink">MEZBAAN</h1>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E2E4E8] p-5 shadow-xs space-y-4">
+        <div className={cn(cardClass({ padding: 'lg' }), 'space-y-5')}>
           {step.kind === 'pick' && (
             <form className="space-y-4" onSubmit={(e) => submit(e, () => authController.submitLogin(pin))}>
               <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#FF6B35]" />
-                <h2 className="font-bold text-[#1E1E24] text-base">{lock.mode === 'switch' ? 'Switch user' : 'Who is using the app?'}</h2>
+                <Lock className="h-5 w-5 text-brand" />
+                <h2 className="text-[17px] font-semibold text-ink">{lock.mode === 'switch' ? 'Switch user' : 'Who is using the app?'}</h2>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {active.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => authController.selectStaff(s.id)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                      s.id === lock.selectedId ? 'bg-[#1E1E24] text-white border-[#1E1E24]' : 'bg-[#F8F9FA] text-[#1E1E24] border-[#E2E4E8]'
-                    }`}
-                  >
-                    {s.name}
-                    <span className={`block text-[10px] font-semibold ${s.id === lock.selectedId ? 'text-white/70' : 'text-[#6B6B75]'}`}>{roleLabel[s.role] ?? s.role}</span>
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Staff">
+                {active.map((s) => {
+                  const on = s.id === lock.selectedId;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => authController.selectStaff(s.id)}
+                      className={cn(
+                        'flex min-h-[56px] items-center gap-2.5 rounded-control border px-3 py-2 text-left transition-colors',
+                        FOCUS_RING,
+                        on ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink hover:border-line-strong'
+                      )}
+                    >
+                      <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-bold', on ? 'bg-brand text-white' : 'bg-brand-soft text-brand-text')}>
+                        {s.name.trim().charAt(0).toUpperCase() || '?'}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-semibold">{s.name}</span>
+                        <span className={cn('block text-[11px]', on ? 'opacity-70' : 'text-muted')}>{roleLabel[s.role] ?? s.role}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
               {selected && <PinInput label={`PIN for ${selected.name}`} value={pin} onChange={setPin} autoFocus />}
               <ErrorText text={lock.error} />
@@ -103,11 +124,11 @@ function LockScreen({ state }: { state: AuthState }) {
                 {lock.busy ? 'Checking…' : 'Unlock'}
               </button>
               <div className="flex items-center justify-between">
-                <button type="button" onClick={() => authController.startAdminReset()} disabled={!selected} className="text-[11px] font-semibold text-[#FF6B35]">
+                <button type="button" onClick={() => authController.startAdminReset()} disabled={!selected} className={cn(linkBtn, 'text-brand-text')}>
                   Forgot PIN? / Set PIN
                 </button>
                 {lock.mode === 'switch' && (
-                  <button type="button" onClick={() => authController.cancelSwitch()} className="text-[11px] font-semibold text-[#6B6B75]">
+                  <button type="button" onClick={() => authController.cancelSwitch()} className={cn(linkBtn, 'text-muted')}>
                     Cancel
                   </button>
                 )}
@@ -118,12 +139,12 @@ function LockScreen({ state }: { state: AuthState }) {
           {(step.kind === 'change' || step.kind === 'admin-setup') && (
             <form className="space-y-4" onSubmit={(e) => submit(e, () => authController.submitNewPin(pin, pin2))}>
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#FF6B35]" />
-                <h2 className="font-bold text-[#1E1E24] text-base">
+                <ShieldCheck className="h-5 w-5 text-brand" />
+                <h2 className="text-[17px] font-semibold text-ink">
                   {step.kind === 'admin-setup' ? `Set the PIN for ${selected?.name ?? 'Admin'}` : 'Choose your own PIN'}
                 </h2>
               </div>
-              <p className="text-xs text-[#6B6B75]">
+              <p className="text-[13px] text-muted">
                 {step.kind === 'admin-setup'
                   ? 'No Admin PIN is set on this phone yet. Choose a 4–6 digit PIN. Keep it private.'
                   : 'Your current PIN is a starting PIN. Choose a new 4–6 digit PIN (not 0000 or 1234).'}
@@ -143,19 +164,19 @@ function LockScreen({ state }: { state: AuthState }) {
               onSubmit={(e) => submit(e, () => adminId !== null && authController.submitAdminReset(adminId, adminPin, pin))}
             >
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#FF6B35]" />
-                <h2 className="font-bold text-[#1E1E24] text-base">Set a PIN for {state.staff.find((s) => s.id === step.targetId)?.name}</h2>
+                <ShieldCheck className="h-5 w-5 text-brand" />
+                <h2 className="text-[17px] font-semibold text-ink">Set a PIN for {state.staff.find((s) => s.id === step.targetId)?.name}</h2>
               </div>
               {admins.length === 0 ? (
-                <p className="text-xs text-[#6B6B75]">No Admin with a PIN is available to approve this.</p>
+                <p className="text-[13px] text-muted">No Admin with a PIN is available to approve this.</p>
               ) : (
                 <>
                   <label className="block">
-                    <span className="block text-xs font-semibold text-[#1E1E24] mb-1">Admin approving</span>
+                    <span className="mb-1.5 block text-[13px] font-medium text-ink">Admin approving</span>
                     <select
                       value={adminId ?? ''}
                       onChange={(e) => setAdminId(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+                      className={selectCls}
                     >
                       <option value="" disabled>Choose Admin</option>
                       {admins.map((a) => (
@@ -190,30 +211,31 @@ function PinPrompt({ state }: { state: AuthState }) {
   const needsApproval = !state.actor || !p.approvers.some((a) => a.id === state.actor!.id);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl overflow-hidden">
-        <div className="p-4 border-b border-[#E2E4E8] flex items-center justify-between">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-overlay p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="pin-prompt-title" className="ui-sheet w-full max-w-sm overflow-hidden rounded-card border border-line bg-surface text-ink shadow-pop">
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
           <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4 text-[#FF6B35]" />
-            <h3 className="font-bold text-[#1E1E24] text-base">{needsApproval ? 'Admin approval needed' : 'Enter your PIN'}</h3>
+            <Lock className="h-5 w-5 text-brand" />
+            <h3 id="pin-prompt-title" className="text-[17px] font-semibold text-ink">{needsApproval ? 'Admin approval needed' : 'Enter your PIN'}</h3>
           </div>
-          <button type="button" onClick={() => authController.cancelPrompt()} className="text-neutral-400 hover:text-neutral-700">
-            <X className="w-5 h-5" />
+          <button type="button" aria-label="Cancel" onClick={() => authController.cancelPrompt()} className={cn('-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-control text-muted hover:bg-surface-2 hover:text-ink', FOCUS_RING)}>
+            <X className="h-5 w-5" />
           </button>
         </div>
         <form
-          className="p-4 space-y-3"
+          className="space-y-4 px-5 py-4"
           onSubmit={(e) => {
             e.preventDefault();
             authController.submitPrompt(pin);
           }}
         >
-          <p className="text-xs text-[#6B6B75]">PIN needed for {p.reason}.</p>
+          <p className="text-[13px] text-muted">PIN needed for {p.reason}.</p>
           {p.approvers.length > 1 && (
             <select
               value={p.selectedId}
               onChange={(e) => authController.selectApprover(Number(e.target.value))}
-              className="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E2E4E8] rounded-xl text-xs font-bold text-[#1E1E24]"
+              aria-label="Approving Admin"
+              className={selectCls}
             >
               {p.approvers.map((a) => (
                 <option key={a.id} value={a.id}>{a.name}</option>
@@ -222,11 +244,11 @@ function PinPrompt({ state }: { state: AuthState }) {
           )}
           <PinInput label={`PIN for ${approver?.name ?? ''}`} value={pin} onChange={setPin} autoFocus />
           <ErrorText text={p.error} />
-          <div className="pt-1 flex gap-2">
-            <button type="button" onClick={() => authController.cancelPrompt()} className="flex-1 py-2.5 rounded-xl border border-[#E2E4E8] text-xs font-semibold text-[#6B6B75]">
+          <div className="grid grid-cols-2 gap-2 pt-1">
+            <button type="button" onClick={() => authController.cancelPrompt()} className={secondaryBtn}>
               Cancel
             </button>
-            <button type="submit" disabled={pin.length < 4 || p.busy} className="flex-1 py-2.5 rounded-xl bg-[#1E1E24] text-white text-xs font-bold disabled:opacity-50">
+            <button type="submit" disabled={pin.length < 4 || p.busy} className={buttonClass({ variant: 'primary', size: 'md', fullWidth: true })}>
               {p.busy ? 'Checking…' : 'Confirm'}
             </button>
           </div>
@@ -240,7 +262,7 @@ function PinPrompt({ state }: { state: AuthState }) {
 export function AuthRoot() {
   const state = useAuthState();
   if (!state.ready) {
-    return <div className="fixed inset-0 z-[60] bg-[#F8F9FA]" />;
+    return <div className="fixed inset-0 z-[60] bg-canvas" />;
   }
   return (
     <>
