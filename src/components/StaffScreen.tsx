@@ -422,7 +422,7 @@ export const StaffScreen: React.FC<StaffScreenProps> = ({ staffList, currentStaf
                   className="tabular-nums"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 [&>button]:px-3">
                 <Button variant="secondary" size="lg" leftIcon={<Wallet className="h-5 w-5" />} onClick={() => openKhata('ADVANCE')}>
                   Cash advance
                 </Button>

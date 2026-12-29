@@ -74,9 +74,9 @@ export const Navigation: React.FC<NavigationProps> = ({
                 (e.target as HTMLElement).style.display = 'none';
               }}
             />
-            {/* Name hidden on narrow phones so the buttons keep 44px; the logo stays. */}
-            <div className="hidden min-w-0 leading-tight min-[400px]:block">
-              <h1 className="truncate text-[15px] font-bold tracking-tight text-ink">MEZBAAN</h1>
+            {/* Name shown only when it fits in full (no "MEZBA…"); the logo always stays. */}
+            <div className="hidden shrink-0 leading-tight min-[480px]:block">
+              <h1 className="whitespace-nowrap text-[15px] font-bold tracking-tight text-ink">MEZBAAN</h1>
               <p className="hidden text-[11px] text-muted md:block">Fast Food & Quick Service</p>
             </div>
           </div>

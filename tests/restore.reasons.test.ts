@@ -57,6 +57,33 @@ test('lists and objects saved as JSON text (Sheet round trip) are read', () => {
   assert.ok(r.warnings.some((w) => w.startsWith('"bills" was stored as text')));
 });
 
+test('device bug: an empty list [] for attendance (or any empty record map) is read as empty, not a reason to refuse', () => {
+  // Exact case from the phone: "attendance" should be an object, but the backup has a list (0 items).
+  const r = restoreAppDataJSON(JSON.stringify({
+    bills: [bill('MZB-20261103-0001', 150)],
+    attendance: [],
+    attendanceByName: [],
+    purchaseLedger: [],
+    itemRecipes: '[]',
+    profitOverheadByMonth: []
+  }));
+  assert.equal(r.ok, true, r.error);
+  assert.equal(getBills().length, 1);
+  assert.deepEqual(JSON.parse(storage.getItem(KEYS.ATTENDANCE)!), {});
+  assert.deepEqual(JSON.parse(storage.getItem(KEYS.PURCHASE_LEDGER)!), {});
+  assert.deepEqual(JSON.parse(storage.getItem(KEYS.ITEM_RECIPES)!), {});
+  assert.ok(!r.warnings.some((w) => w.includes('attendance')), 'no scary warning for an empty map');
+});
+
+test('a NON-empty list where a record map belongs is still refused (its shape is unknown)', () => {
+  storage.setItem(KEYS.BILLS, JSON.stringify([bill('KEEP', 1)]));
+  const before = storage.dump();
+  const r = restoreAppDataJSON(JSON.stringify({ bills: [bill('NEW', 2)], attendance: [{ '2026-11-03': { 7: 'PRESENT' } }] }));
+  assert.equal(r.ok, false);
+  assert.equal(r.error, '"attendance" should be an object, but the backup has a list (1 items)');
+  assert.deepEqual(storage.dump(), before);
+});
+
 test('settings stored as text are converted; unreadable settings are skipped, not fatal', () => {
   const r1 = restoreAppDataJSON(JSON.stringify({ bills: [], gstRate: '12', gstEnabled: 'false', gstin: ' 29abcde1234f1z5 ', lowStockThreshold: '8' }));
   assert.equal(r1.ok, true, r1.error);

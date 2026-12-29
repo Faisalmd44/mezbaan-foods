@@ -30,7 +30,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
     >
       {loading ? <Spinner /> : leftIcon}
-      {children}
+      {/* Text labels shrink with "…" instead of spilling out of a narrow button. */}
+      {typeof children === 'string' || typeof children === 'number' ? <span className="min-w-0 truncate">{children}</span> : children}
       {!loading && rightIcon}
     </button>
   );
