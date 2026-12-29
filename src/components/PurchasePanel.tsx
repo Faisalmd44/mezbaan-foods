@@ -124,7 +124,7 @@ export function PurchasePanel({ bills }: { bills: BillWithItems[] }) {
 
   const tabs: { id: SubTab; label: string; icon: FC<{ className?: string }>; badge?: number; badgeTone?: 'danger' | 'neutral' }[] = [
     { id: 'DAILY', label: 'Daily', icon: CalendarDays },
-    { id: 'RECIPE_RATES', label: 'Unit rates', icon: Calculator, badge: rawUnits.length, badgeTone: 'neutral' },
+    { id: 'RECIPE_RATES', label: 'Rates', icon: Calculator, badge: rawUnits.length, badgeTone: 'neutral' },
     { id: 'SUPPLIERS', label: 'Suppliers', icon: Truck },
     { id: 'STOCK', label: 'Stock', icon: Package, badge: lowStock || undefined, badgeTone: 'danger' },
   ];
@@ -352,11 +352,11 @@ export function PurchasePanel({ bills }: { bills: BillWithItems[] }) {
           )}
 
           <Card padding="none">
-            <div className="hidden grid-cols-[1fr_96px_80px_92px] gap-2 border-b border-line bg-surface-2 px-4 py-2 text-[12px] font-semibold text-muted sm:grid">
+            <div className="grid grid-cols-[1fr_88px_72px] gap-2 border-b border-line bg-surface-2 px-4 py-2 text-[12px] font-semibold text-muted sm:grid-cols-[1fr_96px_80px_92px]">
               <span>Item</span>
-              <span className="text-right">Rate</span>
+              <span className="text-right">Rate ₹</span>
               <span className="text-right">Qty</span>
-              <span className="text-right">Total</span>
+              <span className="hidden text-right sm:block">Total</span>
             </div>
             {items.length === 0 ? (
               <EmptyState icon={<ShoppingCart />} title="Nothing here" description={onlyPurchased ? 'Nothing bought on this day yet.' : 'No item matches your search.'} />
