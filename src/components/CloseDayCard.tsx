@@ -31,11 +31,16 @@ function signed(d: number): string {
   return `${d > 0 ? '+' : d < 0 ? '−' : ''}${rupees(Math.abs(d))}`;
 }
 
-export const CloseDayCard: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
+/**
+ * `dataVersion`: pass something that changes when bills or refunds change
+ * (the bills array), so the cash sum is re-read after a sale or refund made
+ * while this card is on screen.
+ */
+export const CloseDayCard: React.FC<{ onChanged?: () => void; dataVersion?: unknown }> = ({ onChanged, dataVersion }) => {
   const today = toDateKey(Date.now());
   const [day, setDay] = useState(today);
   const [tick, setTick] = useState(0);
-  const all = useMemo(() => loadClosings(), [tick]);
+  const all = useMemo(() => loadClosings(), [tick, dataVersion]);
   const closing = closingFor(day, all);
   const closed = closing?.status === 'closed';
   const opening = suggestedOpening(day, all);
@@ -47,7 +52,7 @@ export const CloseDayCard: React.FC<{ onChanged?: () => void }> = ({ onChanged }
   const [showHistory, setShowHistory] = useState(false);
 
   const openingCash = openingText !== '' ? parseFloat(openingText) : opening.amount ?? NaN;
-  const b = useMemo(() => cashBreakdown(day), [day, tick]);
+  const b = useMemo(() => cashBreakdown(day), [day, tick, dataVersion]);
   const expected = Number.isFinite(openingCash) ? expectedCash(openingCash, b) : null;
   const counted = countedText === '' ? null : parseFloat(countedText);
   const diff = expected !== null && counted !== null && Number.isFinite(counted) ? counted - expected : null;
@@ -105,7 +110,7 @@ export const CloseDayCard: React.FC<{ onChanged?: () => void }> = ({ onChanged }
             setDay(e.target.value);
             setMsg(null);
           }}
-          wrapperClassName="w-[160px] space-y-0"
+          wrapperClassName="w-full space-y-0 sm:w-[170px]"
           className="tabular-nums"
         />
       </div>

@@ -215,7 +215,7 @@ export function SalesOverview({ bills, purchaseLedger, refreshKey, onSelectRecei
       </Card>
 
       {/* Phase 4e: daily closing (cash count) */}
-      <CloseDayCard onChanged={onChanged} />
+      <CloseDayCard onChanged={onChanged} dataVersion={refunds} />
 
       {/* Phase 3: profit and partner share are Admin-only (reports.profit) */}
       {mayProfit && (
