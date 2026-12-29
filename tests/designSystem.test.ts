@@ -153,6 +153,7 @@ const KIT_FILES = [
   'src/components/CloseDayCard.tsx',
   'src/components/ExpensesPanel.tsx',
   'src/components/RefundModal.tsx',
+  'src/components/KhataPanel.tsx',
 ];
 
 test('kit code uses tokens, not raw hex colours', () => {
