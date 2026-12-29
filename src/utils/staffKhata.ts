@@ -1,4 +1,5 @@
 import { appendAudit } from '../audit/audit';
+import { deleteBillRecord } from '../data/storage';
 import { kv } from '../data/persistence';
 import { KEYS } from '../data/keys';
 
@@ -13,6 +14,8 @@ export interface StaffKhataEntry {
   description: string;
   dateStr: string; // YYYY-MM-DD
   timestamp: number;
+  /** Phase 4a: the sales bill for staff food (counted as revenue). */
+  billNumber?: string;
 }
 
 const KHATA_STORAGE_KEY = KEYS.STAFF_KHATA;
@@ -44,7 +47,8 @@ export function addStaffKhataEntry(
   type: KhataEntryType,
   amount: number,
   description: string,
-  dateStr?: string
+  dateStr?: string,
+  link: { billNumber?: string } = {}
 ): StaffKhataEntry {
   const all = loadStaffKhata();
   const entry: StaffKhataEntry = {
@@ -55,7 +59,8 @@ export function addStaffKhataEntry(
     amount,
     description,
     dateStr: dateStr || getTodayDateStr(),
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    ...(link.billNumber ? { billNumber: link.billNumber } : {})
   };
   all.unshift(entry);
   saveStaffKhata(all);
@@ -67,7 +72,8 @@ export function deleteStaffKhataEntry(entryId: number): void {
   const before = loadStaffKhata();
   const removed = before.find((e) => e.id === entryId);
   saveStaffKhata(before.filter((e) => e.id !== entryId));
-  if (removed) appendAudit('khata.staff.delete', { target: removed.staffName, amount: removed.amount, details: { id: entryId, type: removed.type, date: removed.dateStr } });
+  if (removed) appendAudit('khata.staff.delete', { target: removed.staffName, amount: removed.amount, details: { id: entryId, type: removed.type, date: removed.dateStr, billNumber: removed.billNumber } });
+  if (removed?.billNumber) deleteBillRecord(removed.billNumber);
 }
 
 export function clearStaffMonthKhata(staffId: number, monthPrefix: string): void {

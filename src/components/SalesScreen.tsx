@@ -1,4 +1,5 @@
-import { deleteBillRecord, createKhataRecoveryBill } from '../data/storage';
+import { deleteBillRecord } from '../data/storage';
+import { recordManualKhataEntry } from '../khata/khataRevenue';
 import { authController } from '../auth/authController';
 import { loadOverheadByMonth, saveOverheadByMonth } from '../data/overhead';
 import {
@@ -20,7 +21,6 @@ import { computeProfit, makePeriod } from '../finance/profit';
 import { loadMenuNameSources, loadSalaryPayments } from '../finance/sources';
 import {
   loadCustomerKhata,
-  addCustomerKhataTx,
   deleteCustomerKhataTx,
   clearCustomerAccount,
   getTodayStr,
@@ -804,20 +804,20 @@ export const SalesScreen: React.FC<SalesScreenProps> = ({ bills, onSelectReceipt
                             if (!cleanName || isNaN(amt) || amt <= 0) return;
                             if (!(await authController.requirePermission('khata.customer', 'customer khata'))) return;
                             const desc = modalNote.trim() || (modalTxType === 'PAYMENT' ? 'Payment Received' : 'Food Udhaar');
-                            addCustomerKhataTx(
-                              cleanName,
-                              modalTxType,
-                              amt,
-                              modalTxType === 'PAYMENT' ? `${desc} (${modalPayMode})` : desc,
-                              modalCustPhone,
-                              modalDate
-                            );
-                            if (modalTxType === 'PAYMENT') {
-                              try {
-                                createKhataRecoveryBill(cleanName, amt, modalPayMode, modalDate);
-                              } catch (err) {
-                                console.error("Khata bill sync err:", err);
-                              }
+                            // Phase 4a: udhaar = sale bill (once converted); payment = balance only.
+                            try {
+                              recordManualKhataEntry({
+                                customerName: cleanName,
+                                type: modalTxType,
+                                amount: amt,
+                                description: desc,
+                                phone: modalCustPhone,
+                                dateStr: modalDate,
+                                paymentMode: modalPayMode,
+                                staffName: authController.getState().actor?.name || 'Admin'
+                              });
+                            } catch (err) {
+                              console.error("Khata entry err:", err);
                             }
                             setCustTxs(loadCustomerKhata());
                             setShowCustModal(false);
