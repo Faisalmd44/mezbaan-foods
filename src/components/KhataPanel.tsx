@@ -156,8 +156,8 @@ export function KhataPanel() {
               : `${totals.customersDue} ${totals.customersDue === 1 ? 'customer' : 'customers'} with udhaar`}
           </p>
         </div>
-        {/* Phone fix: short labels and tighter padding so both fit on 360px screens. */}
-        <div className="grid grid-cols-2 gap-2 [&>button]:px-3">
+        {/* Phone fix: side by side from 380px wide, stacked below, so no label is cut. */}
+        <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2 [&>button]:px-3">
           <Button variant="secondary" size="lg" leftIcon={<Plus className="h-5 w-5" />} onClick={() => openEntry('UDHAAR')}>
             Add udhaar
           </Button>
