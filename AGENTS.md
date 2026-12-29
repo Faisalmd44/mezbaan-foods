@@ -1,30 +1,48 @@
-# Project Rules & Master Design Lock
+# Project Rules
 
-## Master Version UI Lock
-The current preview is the official visual source of truth and Master Version for MEZBAAN POS.
+## Phase 6: UI/UX redesign (the old Master Version UI lock is lifted)
 
-### Strict Negative Constraints:
-- **DO NOT** redesign, restyle, simplify, or replace any existing screen or component.
-- **DO NOT** change:
-  - Layout
-  - Colors and brand accents (`#FF6B35`, `#1E1E24`, `#6B6B75`, `#E2E4E8`, etc.)
-  - Typography and text sizing
-  - Spacing and container padding
-  - Card designs and borders
-  - Buttons and action styling
-  - Lucide icons selection and positioning
-  - Navigation bar (header and bottom bar)
-  - Modals (Thermal Receipt, Bluetooth Printer, Staff PIN, etc.)
-  - Food images and image mappings
-  - Billing UI (PosScreen)
-  - Checkout UI and sidebar / mobile bottom sheet
-  - Receipt UI (ReceiptModal & print templates)
-  - Sales UI (SalesScreen)
-  - Staff UI (StaffScreen)
-  - Printer UI (BluetoothPrinterModal)
-  - Settings UI (SettingsScreen)
+The owner lifted the Master Version UI lock at the start of Phase 6. Screens
+may now be redesigned, under these rules.
 
-### Permitted Actions:
-- Make **ONLY** functional fixes, data logic improvements, or bug fixes explicitly requested by the user.
-- Maintain existing visual elements, states, styling classes, and structural hierarchies without modification.
-- Never make unsolicited visual or design modifications.
+### How the redesign is done
+- One screen per PR, in this order: Billing + Home Dashboard, Sales (refunds,
+  expenses, closing), Khata, Purchase & Stock, Staff, Settings & Audit Log.
+- A redesign changes how a screen looks, never what it does. Every existing
+  feature, button, permission check and data flow must still work.
+- No new npm dependencies. Use what is already in `package.json`.
+- Keep Android and offline support. Nothing may load from the internet to
+  render (fonts are bundled in `public/fonts`).
+- Unchanged screens keep their current look until their own PR.
+
+### Design system (`src/ui`, tokens in `src/index.css` and `src/ui/tokens.ts`)
+- Build screens from the kit: `Button`, `Card`/`CardButton`/`CardHeader`,
+  `Input`, `Badge`, `Modal`, `EmptyState` (import from `src/ui`).
+- Colours come from tokens only: `bg-canvas`, `bg-surface`, `bg-surface-2`,
+  `border-line`, `text-ink`, `text-muted`, `text-faint`, `brand`,
+  `bg-brand-fill` (filled buttons), `text-brand-text`, `bg-brand-soft`, and
+  `success`/`warning`/`danger`/`info` with their `-soft` backgrounds. No raw
+  hex colours in redesigned code; dark mode then works with no extra rules.
+- Brand: `#FF6B35` stays the signature accent (icons, focus rings, active
+  tabs, tints). Filled buttons use the deeper `brand-fill` so white labels
+  stay readable (4.5:1 or more).
+- Every ₹ amount, quantity and total uses `tabular-nums`.
+- Touch targets are at least 44px (`min-h-[44px]`). Pay/Charge uses the `xl`
+  button size.
+- Cards: 16px corners (`rounded-card`), 1px border, no drop shadow. Controls:
+  12px corners (`rounded-control`). Badges are pills. Only floating layers
+  (sheets, menus) use `shadow-pop`.
+- `tests/designSystem.test.ts` checks token sync, contrast, touch sizes and
+  offline fonts. Add to it when adding tokens or components.
+
+### Still fixed unless the owner asks
+- Printed receipt layout and content (`ReceiptView`, print stylesheet,
+  Bluetooth ESC/POS output). The on-screen frame around it may change.
+- Food images and their mappings.
+- Lucide is the only icon set.
+
+## Data safety (always)
+- Never reset, wipe or re-seed stored data. Explain any data migration to the
+  owner before it ships.
+- All storage goes through `src/data/persistence.ts` (a test enforces this).
+- Every change ships with tests (`npm test`).
