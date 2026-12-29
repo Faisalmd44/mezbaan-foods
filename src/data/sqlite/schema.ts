@@ -9,7 +9,8 @@ import { toPaise } from '../../finance/money';
 import { toDateKey } from '../../finance/profit';
 import type { SqlBatch, SqlValue } from './driver';
 
-export const SCHEMA_VERSION = 1;
+// v2 (Phase 2d): docs.ls_copy = 'current' | 'stale' (is the localStorage copy up to date?)
+export const SCHEMA_VERSION = 2;
 export const DEFAULT_BUSINESS_ID = 'mezbaan';
 
 type ColType = 'TEXT' | 'INTEGER' | 'REAL';
@@ -210,7 +211,7 @@ function tableDdl(spec: DocSpec): string[] {
 export function schemaBatches(): SqlBatch[] {
   const ddl: string[] = [
     'CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)',
-    `CREATE TABLE IF NOT EXISTS docs (business_id TEXT NOT NULL DEFAULT '${DEFAULT_BUSINESS_ID}', key TEXT NOT NULL, mode TEXT NOT NULL, raw_value TEXT, hash TEXT NOT NULL, updated_at INTEGER, PRIMARY KEY (business_id, key))`,
+    `CREATE TABLE IF NOT EXISTS docs (business_id TEXT NOT NULL DEFAULT '${DEFAULT_BUSINESS_ID}', key TEXT NOT NULL, mode TEXT NOT NULL, raw_value TEXT, hash TEXT NOT NULL, updated_at INTEGER, ls_copy TEXT NOT NULL DEFAULT 'current', PRIMARY KEY (business_id, key))`,
     'CREATE TABLE IF NOT EXISTS import_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL, report_json TEXT)',
     ...DOC_SPECS.flatMap(tableDdl),
     `CREATE TABLE IF NOT EXISTS ${BILL_ITEMS_TABLE} (business_id TEXT NOT NULL DEFAULT '${DEFAULT_BUSINESS_ID}', bill_row_key TEXT NOT NULL, ${BILL_ITEM_COLUMNS.map((c) => `${c.name} ${c.type}`).join(', ')}, PRIMARY KEY (business_id, bill_row_key, line_no))`,
